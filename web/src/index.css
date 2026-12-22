@@ -1,0 +1,161 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Grok design tokens (measured from https://grok.com/ dark mode) — see /workspace/solana-sniper/design.md */
+@layer base {
+  :root {
+    color-scheme: dark;
+    --grok-canvas: #1e1d1d;
+    --grok-pane: #282726;
+    --grok-elevated: #191919;
+    --grok-text-primary: #e6e5e3;
+    --grok-text-secondary: #9f9e9d;
+    --grok-text-tertiary: #7b7a79;
+    --grok-border-secondary: #383836;
+    --grok-border-strong: #605e59;
+    --grok-primary: #e6e5e3;
+    --grok-on-primary: #1e1d1d;
+    --grok-accent: #0087fd;
+    --grok-success: #26c873;
+    --grok-warn: #ff9704;
+    --grok-danger: #ff283a;
+    --grok-purple: #7b5ffd;
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: #1e1d1d;
+    color: #e6e5e3;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6, button, input, select, textarea, kbd, code, pre {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  .font-display {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    letter-spacing: 0;
+    font-weight: 500;
+  }
+
+  kbd, code, pre {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    background: rgba(0, 135, 253, 0.3);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #383836 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: #383836;
+    border-radius: 3px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #605e59;
+  }
+}
+
+/* Top bar: flat Grok canvas, no ambient glow */
+.grok-topbar {
+  background-color: rgba(30, 29, 29, 0.88);
+}
+
+/* Status pill next to the brand: Grok outline pill */
+.grok-status-pill {
+  background: transparent;
+  border: 1px solid #383836;
+}
+
+.grok-status-pill:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Panel / table container: Grok elevated surface, 16px panel radius, hairline border, no glow */
+.grok-panel {
+  background-color: #191919;
+  border: 1px solid #383836;
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+/* Pill input (Grok composer style) */
+.grok-input {
+  background-color: #191919;
+  border: 1px solid #383836;
+  border-radius: 999px;
+  color: #e6e5e3;
+  transition: border-color 0.18s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.grok-input:hover {
+  border-color: #605e59;
+}
+
+.grok-input:focus,
+.grok-input:focus-within {
+  outline: none;
+  border-color: #605e59;
+  box-shadow: 0 0 0 3px rgba(0, 135, 253, 0.25);
+}
+
+/* Drawer form fields: Grok control radius 10px */
+.grok-field {
+  background-color: #1e1d1d;
+  border: 1px solid #383836;
+  border-radius: 10px;
+  color: #e6e5e3;
+  transition: border-color 0.18s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.grok-field:focus,
+.grok-field:focus-within {
+  outline: none;
+  border-color: #605e59;
+  box-shadow: 0 0 0 3px rgba(0, 135, 253, 0.25);
+}
+
+@keyframes tick-flash-up {
+  0% { color: #26c873; }
+  100% { color: #e6e5e3; }
+}
+
+@keyframes tick-flash-down {
+  0% { color: #ff283a; }
+  100% { color: #e6e5e3; }
+}
+
+@keyframes live-dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.tick-up { animation: tick-flash-up 400ms ease-out; }
+.tick-down { animation: tick-flash-down 400ms ease-out; }
+.live-dot { animation: live-dot-pulse 2s ease-in-out infinite; }
+
+/* Keep kbd/code/pre on the single system sans-serif stack (overrides Tailwind preflight monospace) */
+code, kbd, samp, pre {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}

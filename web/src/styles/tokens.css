@@ -1,0 +1,146 @@
+/*
+ * Sniper design tokens: "clean light fintech"
+ *
+ * Three layers:
+ *   1. --sn-ref-*   raw values: palette, dimensions, type values. Never use these
+ *                   directly in components.
+ *   2. --sn-sys-*   semantic roles: what a value is FOR (surface, fg-secondary,
+ *                   success…). Components and tailwind.config.js read only these.
+ *   3. Tailwind     utility names generated from the sys layer (bg-surface,
+ *                   text-fg-secondary, rounded-compact, text-body-m…).
+ *
+ * Colors are stored as space-separated RGB channels ("6 122 70") so Tailwind's
+ * opacity modifier works: bg-success/10 → rgb(var(--sn-sys-color-success) / 0.1).
+ * In plain CSS, write rgb(var(--sn-sys-color-success)) or rgb(var(...) / 0.2).
+ *
+ * Light is the only theme. The scene: a team reading the feed on laptops and a
+ * shared monitor in a daylit room. Every text color below passes 4.5:1 on white
+ * (canvas) and on the sunken surface.
+ */
+
+:root {
+  /* ── 1. Reference: palette ─────────────────────────────────────────────── */
+  /* Cool slate ramp: one ramp, no grays outside it. */
+  --sn-ref-slate-0: 255 255 255;        /* #ffffff */
+  --sn-ref-slate-25: 248 249 251;       /* #f8f9fb */
+  --sn-ref-slate-50: 242 244 247;       /* #f2f4f7 */
+  --sn-ref-slate-100: 231 234 239;      /* #e7eaef */
+  --sn-ref-slate-200: 214 219 227;      /* #d6dbe3 */
+  --sn-ref-slate-400: 135 144 160;      /* #8790a0  3.3:1 on white: control borders */
+  --sn-ref-slate-500: 99 108 124;       /* #636c7c  5.1:1 */
+  --sn-ref-slate-600: 74 82 98;         /* #4a5262  7.6:1 */
+  --sn-ref-slate-800: 28 33 43;         /* #1c212b */
+  --sn-ref-slate-900: 11 14 19;         /* #0b0e13  ink */
+
+  --sn-ref-cobalt-50: 236 241 255;      /* #ecf1ff */
+  --sn-ref-cobalt-600: 36 76 230;       /* #244ce6  brand, 6.2:1 on white */
+  --sn-ref-cobalt-700: 27 58 186;       /* #1b3aba  pressed, tinted text */
+  --sn-ref-green-500: 18 183 106;       /* #12b76a  bars, dots (not text) */
+  --sn-ref-green-700: 5 122 70;         /* #057a46  up text, 5.4:1 */
+  --sn-ref-red-500: 240 68 56;          /* #f04438  bars, dots */
+  --sn-ref-red-700: 196 32 24;          /* #c42018  down text, 5.9:1 */
+  --sn-ref-amber-500: 247 144 9;        /* #f79009  dots */
+  --sn-ref-amber-700: 161 84 4;         /* #a15404  warming text, 5.2:1 */
+
+  /* ── 1. Reference: dimensions (4px base) ──────────────────────────────── */
+  --sn-ref-size-0: 0px;
+  --sn-ref-size-2: 2px;
+  --sn-ref-size-4: 4px;
+  --sn-ref-size-6: 6px;
+  --sn-ref-size-8: 8px;
+  --sn-ref-size-10: 10px;
+  --sn-ref-size-12: 12px;
+  --sn-ref-size-16: 16px;
+  --sn-ref-size-24: 24px;
+  --sn-ref-size-32: 32px;
+  --sn-ref-size-40: 40px;
+  --sn-ref-size-48: 48px;
+
+  /* ── 1. Reference: type values ─────────────────────────────────────────── */
+  --sn-ref-font-sans: "Geist Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sn-ref-weight-regular: 400;
+  --sn-ref-weight-medium: 500;
+  --sn-ref-weight-semibold: 600;
+  --sn-ref-weight-bold: 700;
+
+  /* ── 2. System: color roles ────────────────────────────────────────────── */
+  --sn-sys-color-canvas: var(--sn-ref-slate-0);            /* page background */
+  --sn-sys-color-surface: var(--sn-ref-slate-0);           /* panels, inputs */
+  --sn-sys-color-surface-sunken: var(--sn-ref-slate-25);   /* table heads, bands, footers */
+  --sn-sys-color-surface-raised: var(--sn-ref-slate-50);   /* selected / avatar fill */
+  --sn-sys-color-surface-hover: var(--sn-ref-slate-25);    /* row and button hover */
+  --sn-sys-color-line: var(--sn-ref-slate-100);            /* panel borders, dividers */
+  --sn-sys-color-line-strong: var(--sn-ref-slate-400);     /* input borders: 3:1 */
+  --sn-sys-color-overlay: var(--sn-ref-slate-900);         /* translucent ink: use at /4–/12 */
+  --sn-sys-color-scrim: var(--sn-ref-slate-900);           /* backdrop behind the drawer */
+
+  --sn-sys-color-fg-strong: var(--sn-ref-slate-900);       /* headings, big numbers */
+  --sn-sys-color-fg-primary: var(--sn-ref-slate-800);      /* main text */
+  --sn-sys-color-fg-secondary: var(--sn-ref-slate-600);    /* supporting text */
+  --sn-sys-color-fg-tertiary: var(--sn-ref-slate-500);     /* labels, placeholders */
+  --sn-sys-color-fg-on-accent: var(--sn-ref-slate-0);      /* text on accent / ink fills */
+  --sn-sys-color-fg-on-status: var(--sn-ref-slate-0);
+
+  --sn-sys-color-ink: var(--sn-ref-slate-900);             /* solid primary button */
+  --sn-sys-color-accent: var(--sn-ref-cobalt-600);         /* signal, selection, focus, links */
+  --sn-sys-color-accent-fg: var(--sn-ref-cobalt-700);      /* accent text on accent tint */
+  --sn-sys-color-accent-tint: var(--sn-ref-cobalt-50);     /* signal band, selected fills */
+  --sn-sys-color-success: var(--sn-ref-green-700);         /* price up, live, connected (text) */
+  --sn-sys-color-success-mark: var(--sn-ref-green-500);    /* up bars and dots */
+  --sn-sys-color-alert: var(--sn-ref-amber-700);           /* warming, pending (text) */
+  --sn-sys-color-alert-mark: var(--sn-ref-amber-500);
+  --sn-sys-color-danger: var(--sn-ref-red-700);            /* price down, errors (text) */
+  --sn-sys-color-danger-mark: var(--sn-ref-red-500);
+
+  /* ── 2. System: typescale (size / line-height) ─────────────────────────── */
+  --sn-sys-type-micro-size: 11px;      --sn-sys-type-micro-leading: 14px;
+  --sn-sys-type-caption-size: 12px;    --sn-sys-type-caption-leading: 16px;
+  --sn-sys-type-body-s-size: 13px;     --sn-sys-type-body-s-leading: 18px;
+  --sn-sys-type-body-m-size: 14px;     --sn-sys-type-body-m-leading: 20px;
+  --sn-sys-type-body-l-size: 15px;     --sn-sys-type-body-l-leading: 22px;
+  --sn-sys-type-title-s-size: 17px;    --sn-sys-type-title-s-leading: 24px;
+  --sn-sys-type-title-m-size: 20px;    --sn-sys-type-title-m-leading: 28px;
+  --sn-sys-type-headline-size: 28px;   --sn-sys-type-headline-leading: 34px;
+  --sn-sys-type-display-size: 40px;    --sn-sys-type-display-leading: 44px;
+
+  --sn-sys-tracking-tight: -0.03em;    /* headline, display, big figures */
+  --sn-sys-tracking-snug: -0.012em;
+  --sn-sys-tracking-label: 0.04em;     /* small uppercase column labels */
+
+  /* ── 2. System: measurement ────────────────────────────────────────────── */
+  --sn-sys-radius-condensed: var(--sn-ref-size-4);   /* kbd, tiny marks */
+  --sn-sys-radius-snug: var(--sn-ref-size-6);        /* icon buttons */
+  --sn-sys-radius-compact: var(--sn-ref-size-8);     /* inputs, buttons */
+  --sn-sys-radius-cozy: var(--sn-ref-size-10);       /* small panels, rows */
+  --sn-sys-radius-comfortable: var(--sn-ref-size-12);/* panels */
+  --sn-sys-radius-pill: 999px;                       /* state chips only */
+
+  --sn-sys-action-height-compact: var(--sn-ref-size-32);
+  --sn-sys-action-height-standard: var(--sn-ref-size-40);
+  --sn-sys-action-height-prominent: var(--sn-ref-size-48);
+
+  --sn-sys-content-max: 1320px;
+
+  /* ── 2. System: elevation and focus ────────────────────────────────────── */
+  /* Panels use a border, never a shadow. Only floating layers lift. */
+  --sn-sys-elevation-lift: 0 1px 2px rgb(var(--sn-ref-slate-900) / 0.05),
+    0 8px 24px -6px rgb(var(--sn-ref-slate-900) / 0.1);
+  --sn-sys-elevation-float: 0 24px 64px -16px rgb(var(--sn-ref-slate-900) / 0.24);
+  --sn-sys-focus-ring: 0 0 0 3px rgb(var(--sn-sys-color-accent) / 0.22);
+
+  /* ── 2. System: motion ─────────────────────────────────────────────────── */
+  --sn-sys-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --sn-sys-ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);  /* exponential ease-out */
+  --sn-sys-ease-decelerate: cubic-bezier(0, 0, 0.2, 1);
+  --sn-sys-duration-fast: 120ms;
+  --sn-sys-duration-base: 200ms;
+  --sn-sys-duration-slow: 700ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sn-sys-duration-fast: 0ms;
+    --sn-sys-duration-base: 0ms;
+    --sn-sys-duration-slow: 0ms;
+  }
+}
