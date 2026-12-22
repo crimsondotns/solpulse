@@ -1,0 +1,80 @@
+export function formatCount(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return `${Math.round(n)}`;
+}
+
+export function formatUsd(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
+  if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+  return `$${n.toFixed(0)}`;
+}
+
+export function formatPrice(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n) || n <= 0) return "—";
+  if (n >= 1000) return `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  if (n >= 1) return `$${n.toFixed(4)}`;
+  if (n >= 0.01) return `$${n.toFixed(5)}`;
+  if (n >= 0.0001) return `$${n.toFixed(6)}`;
+  return `$${n.toFixed(8)}`;
+}
+
+export function formatPct(n: number | null | undefined, digits = 2): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
+  const sign = n > 0 ? "+" : n < 0 ? "-" : "";
+  const abs = Math.abs(n);
+  if (abs >= 10_000) {
+    const scaled = abs / 1000;
+    return `${sign}${scaled >= 100 ? scaled.toFixed(0) : scaled.toFixed(1)}k%`;
+  }
+  if (abs >= 100) return `${sign}${abs.toFixed(0)}%`;
+  return `${sign}${abs.toFixed(digits)}%`;
+}
+
+export function formatSol(n: number | null | undefined, signed = false): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
+  const sign = signed && n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(4)} SOL`;
+}
+
+export function formatAge(days: number | null | undefined): string {
+  if (days === null || days === undefined || !Number.isFinite(days) || days < 0) return "—";
+  const minutes = Math.floor(days * 24 * 60);
+  const years = Math.floor(minutes / (365 * 24 * 60));
+  const months = Math.floor((minutes - years * 365 * 24 * 60) / (30 * 24 * 60));
+  const dayCount = Math.floor(minutes / (24 * 60));
+  const hours = Math.floor(minutes / 60);
+  if (years > 0) return months > 0 ? `${years}y ${months}mo` : `${years}y`;
+  if (dayCount >= 30) return `${Math.floor(dayCount / 30)}mo`;
+  if (dayCount >= 1) return `${dayCount}d`;
+  if (hours >= 1) return `${hours}h`;
+  return `${minutes}m`;
+}
+
+export function shortMint(mint: string): string {
+  if (!mint || mint.length <= 10) return mint;
+  return `${mint.slice(0, 4)}…${mint.slice(-4)}`;
+}
+
+export function formatTime(ts: number | null | undefined): string {
+  if (!ts) return "—";
+  return new Date(ts).toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+export function deltaTone(n: number | null | undefined): "up" | "down" | "flat" {
+  if (n === null || n === undefined || !Number.isFinite(n) || n === 0) return "flat";
+  return n > 0 ? "up" : "down";
+}
+
+export function toneClass(tone: "up" | "down" | "flat"): string {
+  if (tone === "up") return "text-up";
+  if (tone === "down") return "text-down";
+  return "text-mute";
+}

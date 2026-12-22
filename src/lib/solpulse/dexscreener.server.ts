@@ -1,0 +1,179 @@
+import type { DexRow, TokenSocial } from "./types";
+
+const SCREEN_URL =
+  "wss://io.dexscreener.com/dex/screener/v7/pairs/h6/1?rankBy%5Bkey%5D=trendingScoreH6&rankBy%5Border%5D=desc&filters%5BchainIds%5D%5B0%5D=solana&filters%5Bliquidity%5D%5Bmin%5D=100000&filters%5BpairAge%5D%5Bmin%5D=72";
+
+type Field =
+  | { field: number; kind: "var"; value: number }
+  | { field: number; kind: "f64"; value: number }
+  | { field: number; kind: "str"; value: string }
+  | { field: number; kind: "msg"; slice: Buffer };
+
+function readVarint(buf: Buffer, index: number): [bigint, number] | null {
+  let value = 0n;
+  let shift = 0n;
+  let cursor = index;
+  while (cursor < buf.length && cursor - index < 10) {
+    const byte = buf[cursor];
+    cursor += 1;
+    value |= BigInt(byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) return [value, cursor];
+    shift += 7n;
+  }
+  return null;
+}
+
+function readFields(buf: Buffer): Field[] {
+  const fields: Field[] = [];
+  let index = 0;
+  while (index < buf.length) {
+    const key = readVarint(buf, index);
+    if (!key) break;
+    const field = Number(key[0] >> 3n);
+    const wire = Number(key[0] & 7n);
+    index = key[1];
+    if (field <= 0 || field > 80) break;
+    if (wire === 0) {
+      const raw = readVarint(buf, index);
+      if (!raw) break;
+      index = raw[1];
+      const asNumber = Number(raw[0]);
+      if (!Number.isFinite(asNumber)) break;
+      fields.push({ field, kind: "var", value: asNumber });
+    } else if (wire === 1) {
+      if (index + 8 > buf.length) break;
+      fields.push({ field, kind: "f64", value: buf.readDoubleLE(index) });
+      index += 8;
+    } else if (wire === 5) {
+      index += 4;
+    } else if (wire === 2) {
+      const length = readVarint(buf, index);
+      if (!length) break;
+      index = length[1];
+      const size = Number(length[0]);
+      if (size < 0 || index + size > buf.length) break;
+      const slice = buf.subarray(index, index + size);
+      index += size;
+      const text = slice.toString("utf8");
+      if (/^[\x09\x0a\x0d\x20-\x7e]+$/.test(text)) fields.push({ field, kind: "str", value: text });
+      else fields.push({ field, kind: "msg", slice });
+    } else break;
+  }
+  return fields;
+}
+
+function message(fields: Field[], field: number): Field[] | null {
+  const found = fields.find((item) => item.field === field && item.kind === "msg");
+  return found && found.kind === "msg" ? readFields(found.slice) : null;
+}
+
+function text(fields: Field[], field: number): string {
+  const found = fields.find((item) => item.field === field && item.kind === "str");
+  return found && found.kind === "str" ? found.value : "";
+}
+
+function whole(fields: Field[], field: number): number {
+  const found = fields.find((item) => item.field === field && item.kind === "var");
+  return found && found.kind === "var" ? found.value : 0;
+}
+
+function decimal(fields: Field[] | null): number | null {
+  if (!fields) return null;
+  const found = fields.find((item) => item.field === 1 && item.kind === "f64");
+  return found && found.kind === "f64" && Number.isFinite(found.value) ? found.value : null;
+}
+
+function socialsFrom(profile: Field[] | null): TokenSocial[] {
+  if (!profile) return [];
+  const links: TokenSocial[] = [];
+  for (const item of profile) {
+    if (item.field !== 4 || item.kind !== "msg") continue;
+    const link = readFields(item.slice);
+    const url = text(link, 2);
+    if (!url.startsWith("http")) continue;
+    const label = text(message(link, 1) ?? [], 1).toLowerCase();
+    const type = whole(link, 3);
+    const host = url.toLowerCase();
+    let kind: TokenSocial["kind"] = "website";
+    if (host.includes("x.com") || host.includes("twitter.com") || type === 2) kind = "x";
+    else if (host.includes("t.me") || host.includes("telegram") || type === 3) kind = "telegram";
+    else if (host.includes("instagram.com") || type === 4) kind = "instagram";
+    else if (label && label !== "website" && type !== 0) continue;
+    if (links.some((entry) => entry.kind === kind)) continue;
+    links.push({ kind, url });
+  }
+  return links;
+}
+
+export function decodeScreener(buffer: Buffer, now = Date.now()): DexRow[] {
+  const root = readFields(buffer).find((item) => item.kind === "msg");
+  if (!root || root.kind !== "msg") return [];
+  const pairs = readFields(root.slice).filter((item) => item.field === 2 && item.kind === "msg");
+  const rows: DexRow[] = [];
+  for (const pair of pairs) {
+    if (pair.kind !== "msg") continue;
+    const fields = readFields(pair.slice);
+    const base = message(fields, 10);
+    const quote = message(fields, 11);
+    const price = Number(text(message(fields, 13) ?? [], 1));
+    const mint = base ? text(base, 1) : "";
+    if (!mint || !Number.isFinite(price) || price <= 0) continue;
+    const created = whole(message(fields, 25) ?? [], 1);
+    const createdMs = created > 1e12 ? created : created * 1000;
+    const ageDays = createdMs > 0 ? Math.max(0, (now - createdMs) / 86_400_000) : 0;
+    rows.push({
+      mint,
+      symbol: base ? text(base, 3) || text(base, 2) : mint.slice(0, 4),
+      name: base ? text(base, 2) || text(base, 3) : "",
+      pairAddress: text(fields, 9),
+      dexId: text(fields, 7) || "solana",
+      quoteSymbol: quote ? text(quote, 3) || "SOL" : "SOL",
+      priceUsd: price,
+      liquidityUsd: decimal(message(fields, 22)) ?? 0,
+      marketCapUsd: decimal(message(fields, 23)) ?? 0,
+      poolAgeDays: ageDays,
+      change5mPct: decimal(message(message(fields, 21) ?? [], 1)),
+      change1hPct: decimal(message(message(fields, 21) ?? [], 2)),
+      change6hPct: decimal(message(message(fields, 21) ?? [], 3)),
+      change24hPct: decimal(message(message(fields, 21) ?? [], 4)),
+      volume24hUsd: decimal(message(message(fields, 18) ?? [], 4)) ?? 0,
+      traders24h: whole(message(fields, 17) ?? [], 4),
+      buyers5m: whole(message(fields, 15) ?? [], 1),
+      socials: socialsFrom(message(fields, 27)),
+    });
+  }
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    if (seen.has(row.mint)) return false;
+    seen.add(row.mint);
+    return true;
+  });
+}
+
+export function fetchSolanaTrending(): Promise<DexRow[]> {
+  return new Promise((resolve, reject) => {
+    const Socket = WebSocket as unknown as new (
+      url: string,
+      options: { headers: Record<string, string> },
+    ) => WebSocket;
+    const socket = new Socket(SCREEN_URL, {
+      headers: { Origin: "https://dexscreener.com", "User-Agent": "Mozilla/5.0" },
+    });
+    const timer = setTimeout(() => {
+      socket.close();
+      reject(new Error("DEX Screener timed out"));
+    }, 8000);
+    socket.addEventListener("message", async (event) => {
+      const data = event.data;
+      const buffer = Buffer.from(data instanceof Blob ? await data.arrayBuffer() : data);
+      if (buffer.length < 1000) return;
+      clearTimeout(timer);
+      socket.close();
+      resolve(decodeScreener(buffer));
+    });
+    socket.addEventListener("error", () => {
+      clearTimeout(timer);
+      reject(new Error("DEX Screener did not connect"));
+    });
+  });
+}
