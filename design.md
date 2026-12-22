@@ -1,218 +1,406 @@
-# Grok Design System Analysis
-
-> Source: https://grok.com/ (logged-out home, dark mode)
-> Measured: December 22, 2026, headless Chrome 1440×900, prefers-color-scheme: dark
-> Method: live DOM + computed styles via Chrome DevTools Protocol, plus the four stylesheets served from cdn.grok.com/_next/static/chunks/*.css (CSS custom properties --grok-*)
-> Verification: page title "Grok", real app shell rendered (logo, "What's on the agenda today?", composer, Sign in / Sign up). Not a Cloudflare challenge page (only the passive /cdn-cgi/challenge-platform jsd telemetry script is present).
-
-Color values declared as lab() in Grok's CSS were converted to sRGB hex. color(srgb …) computed values were converted to hex as well.
-
+---
+version: alpha
+name: Grok
+description: >
+  Design system of grok.com, the Grok product. A quiet, single-task
+  instrument: near-black ink on a near-white canvas (or the inverse in
+  dark mode), Universal Sans with slight negative tracking, and one
+  centered prompt. Reconstructed from public browser measurements of
+  grok.com (2026). Not an official xAI brand book, and not the x.ai
+  marketing site.
 ---
 
-## 1. Visual Theme & Atmosphere
+# Grok
 
-Grok's dark UI is calm, warm and almost entirely monochrome. The canvas is a warm near-black charcoal (#1e1d1d), not pure black. Text is a warm off-white (#e6e5e3) softened by opacity steps rather than separate gray hues. Surfaces are quiet: the composer pill sits on a slightly darker #191919 with a hairline border, and the page has generous empty space around a single centered column.
+The interface is the design. Grok does not decorate a conversation — it clears a field for one.
 
-Controls are soft and friendly: pill-shaped buttons (fully rounded), rounded list rows, and a large pill-shaped input. There are no gradients, no glows, and no decorative color. Accent color (blue) exists in the token set but is not used on the home screen chrome. Status colors (green, orange/yellow, red, purple) are reserved for meaning.
+## Overview
 
-The overall feel is "native app" rather than "trading terminal": rounded, low-contrast borders, subtle shadows only on floating layers, and short, eased transitions (0.12s–0.2s).
+Grok is a focused instrument, not a dashboard. The emotional target is calm confidence: a page that feels inevitable, with one thing to do and a lot of quiet around it. Personality lives in the answers, not in the chrome. Wit, directness, and technical honesty belong in copy; the surface stays neutral, monochrome, and slightly soft.
 
-### Key Characteristics
-- Warm charcoal canvas #1e1d1d, slightly lighter pane #282726, darker elevated/composer #191919.
-- Warm off-white text #e6e5e3 with opacity-based secondary/tertiary levels.
-- Pill buttons (border-radius 999px) and rounded composer (28–29px).
-- Hairline borders: #383836 solid, or white at 6–14% opacity.
-- Flat content surfaces; shadows only for menus, overlays, modals.
-- Clean sans-serif typography (Grok's own "X-VF" / "X-VF Display" variable sans), medium weights around 425–525.
+Two surfaces share one system:
 
----
+- **Light workspace.** A near-white canvas (`#FCFCFC`) with near-black ink (`#050505`). This is the reading and working mode: conversation column, composer, chips.
+- **Dark product.** The same polarity flipped. Near-black fields (`#050505`, warm `#0F0D0A`) with off-white ink (`#FCFCFC`) and muted gray support (`#9E9E9E`). Dark is the character of the product home, pricing, and themed conversation — not a different brand.
 
-## 2. Color Palette & Roles
+The hero is always one centered prompt. Everything else — sidebar history, model chip, plan cards, a product callout — is subordinate and low-density. There is no decorative display face, no illustration system in the chrome, and no second accent competing with the ink.
 
-### Surfaces (dark)
-| Token | Value | Role |
-| :--- | :--- | :--- |
-| --grok-canvas / --grok-bg-canvas / chat / sidebar | #1e1d1d | Page background (measured on main app wrapper) |
-| --grok-pane / --grok-bg-pane | #282726 | Pane / secondary surface (measured on <html>) |
-| --grok-gray-150 / --grok-elevated | #191919 | Composer input, elevated/skip-link surface |
-| --grok-base-wash | #ffffff | Base for translucent white fills |
+**Audience.** People who open Grok to ask one hard thing and read the answer. The UI should disappear within a second of focus.
 
-### Translucent fills (dark)
-| Token | Value |
-| :--- | :--- |
-| --grok-bg-secondary | white 8% (measured on composer "+" button) |
-| --grok-bg-secondary-hover | white 12% |
-| --grok-bg-secondary-active | white 16% |
-| --grok-bg-tertiary | white 6% |
-| --grok-bg-hover | white 6% (dark override of 5%) |
-| --grok-bg-active | white 10% (dark override of 7%) |
-| --grok-bg-quaternary | white 4% |
-| --grok-bg-scrim | black ~50% (dark) |
+**What this file is not.** x.ai (the company site) is a related but different system: dark-only marketing, Geist Mono eyebrows, giant negative-tracked headlines. Do not import that marketing vocabulary into grok.com chrome. Universal Sans is a licensed face; ship Inter or Geist as the substitute unless the real family is licensed.
 
-### Text (dark)
-| Token | Value | Computed |
-| :--- | :--- | :--- |
-| --grok-base / text primary | #e6e5e3 | color(srgb 0.9018 0.8981 0.8902) |
-| text secondary (64.7% of base) | ≈ #9f9e9d | secondary labels, suggestion rows |
-| text tertiary (46.7% of base) | ≈ #7b7a79 | placeholder, muted icons |
-| text quaternary (13.3%) | ≈ #393837 | disabled |
-| --grok-on-primary | #1e1d1d | text on light primary buttons |
+## Colors
 
-### Borders (dark)
-| Token | Value |
-| :--- | :--- |
-| --grok-border-secondary | #383836 (measured on composer and "Sign in") |
-| --grok-border-primary | #605e59 |
-| --grok-border-tertiary | white 6% |
-| --grok-border-secondary-translucent | white 14% |
-| focus ring | accent at 80% |
+Ink does the work. Orange is atmosphere. Blue is a link, not a brand fill.
 
-### Primary / action
-| Token | Value |
-| :--- | :--- |
-| --grok-bg-primary (primary button) | #e6e5e3 (measured on "Sign up") |
-| --grok-bg-primary-hover | ≈ #f8f8f7 |
-| --grok-bg-primary-active | ≈ #d3d2d0 |
+```yaml
+colors:
+  primary: "#050505"
+  on-primary: "#FFFFFF"
+  secondary: "#636363"
+  tertiary: "#FF6A3D"
+  neutral: "#FCFCFC"
 
-### Semantic accents
-| Token | Value | Use |
-| :--- | :--- | :--- |
-| --grok-accent / blue | #0087fd | links, focus, selection (accent 30% selection) |
-| --grok-success / green | #26c873 | positive / live |
-| --grok-warn / yellow | #ff9704 | warning / pending |
-| --grok-orange | #ff6700 | alert |
-| --grok-danger / red | #ff283a | negative / error |
-| --grok-purple | #7b5ffd | special highlight |
-| Semantic secondary fills | hue at 14% (hover 18%, active 24%) | tinted badge backgrounds |
+  surface: "#FCFCFC"
+  surface-input: "#F4F4F3"
+  surface-chip: "#F1F1F0"
+  hairline: "oklch(0.1157 0 0 / 0.06)"
+  hairline-solid: "#EEEEEE"
+  hairline-strong: "#DDDDDD"
+  ink-soft: "#555555"
+  panel: "#262626"
 
----
+  canvas-dark: "#050505"
+  canvas-dark-warm: "#0F0D0A"
+  on-dark: "#FCFCFC"
+  on-dark-muted: "#9E9E9E"
+  accent-orange: "#FF6B35"
 
-## 3. Typography Rules
+  link: "#0890FF"
+  link-deep: "#3860BE"
+```
 
-### Font Family
-- Grok: --grok-font-sans: "X-VF", system-ui, -apple-system, "Segoe UI", sans-serif; display "X-VF Display".
-- **App rule (user preference): use ONE system sans-serif stack everywhere** — system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif. No serif and no monospace anywhere (Grok defines an "X Mono" token for code, but it is deliberately not used in this app). Numbers use font-variant-numeric: tabular-nums.
+- **Primary — Ink `#050505`.** Near-black, one step off pure black. Body text on light, the filled pill, the circular voice/send control. This is the brand color. A crawl that labels `#0890FF` "primary" is measuring links, not chrome.
+- **On-primary — `#FFFFFF`.** Label on every filled ink control.
+- **Secondary — Mute `#636363`.** Captions, placeholders, metadata, inactive hints on light. On dark, the equivalent role is **On-dark muted `#9E9E9E`**.
+- **Tertiary — Aura `#FF6A3D`.** Warm orange used only as an edge glow or a rare promotional word (`#FF6B35` is the same hue as measured on dark). Never a button fill, never body text, never a large surface.
+- **Neutral — Paper `#FCFCFC`.** The light canvas. A hair off white so the page does not glare. The prompt sits on a slightly grayer **Input `#F4F4F3`**; model chips sit on **Chip `#F1F1F0`**.
+- **Hairline.** Prefer the translucent ink `oklch(0.1157 0 0 / 0.06)` on light (about 6% of `#050505`). Use `#EEEEEE` / `#DDDDDD` only when a solid CSS border is required. On dark, a 1px line at low-white opacity (`color-mix(in srgb, #FFFFFF 12%, transparent)`) replaces the shadow.
+- **Dark grounds.** `#1E1D1D` is the measured grok.com dark canvas (warm charcoal, not pure black). `#191919` is the composer and elevated frost. `#282726` is a pane. Text is warm off-white `#E6E5E3`. Muted support is about 65% of that ink (`#9F9E9D`). Do not restyle dark as a green blotter or a pure `#000` terminal.
+- **Frost (requested dark blur).** Measured grok chrome is mostly opaque. This system adds one blur layer on floating chrome only, so the dark field still reads as Grok and the depth reads as glass:
+  - Rail, plates, filter pills: `background: rgb(25 25 25 / 0.62)` + `backdrop-filter: blur(22px) saturate(1.35)` + 1px `white / 10%` edge.
+  - Drawer / menu: stronger frost `rgb(25 25 25 / 0.78)` + `blur(28px)`, shadow `0 12px 40px rgb(0 0 0 / 0.5)`.
+  - Scrim: `rgb(0 0 0 / 0.48)` + `blur(10px)`. Not a second color.
+  - Composer: `#191919` at 72% opacity, radius 28px, blur 18px, border `#383836`.
+  - A single warm edge aura (`#FF6700` at ~16%, off the corner) exists only so the frost has something to catch. It is not a fill, not a gradient button, and not a blue wash.
 
-### Hierarchy (measured / tokens)
-| Role | Size | Weight | Line height | Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| Display (home headline) | 28px | 525 | normal | measured on "What's on the agenda today?" |
-| Title medium | 20px | 525 | 26px | |
-| Title small | 17px | 650 | 22px | |
-| Body | 15px | 425 | 24px | letter-spacing ≈ 0.0027em |
-| Toolbar / buttons | 14–15px | 500–525 | 21–22px | |
-| Hint / meta | 12px | 425 | 16px | letter-spacing 0.01em |
-| Section headline | 13px | 525 | | |
+- **Link `#0890FF` / `#3860BE`.** Answer links and the rare in-content interactive blue. Do not recolor buttons, the logo, or the composer with it.
 
-Weights: regular 425, medium 525, semibold 650, bold 700. Tracking is near zero; Grok does not use tight negative tracking.
+Contrast on the measured ink/paper pairs clears WCAG AA. Do not gray the primary text "to look softer" — softness comes from tracking, weight, and whitespace, not from low-contrast ink.
 
----
+## Typography
 
-## 4. Component Stylings
+One grotesque, slight negative tracking, no display costume. The UI is set, not styled.
+
+Universal Sans is the only UI family (measured on every captured grok.com page). Fallback stack: `universalSans, Inter, Geist, Roboto, "Helvetica Neue", Arial, sans-serif`. Closest open-source substitutes: **Inter** or **Geist**. IBM Plex Mono appears only inside code. A serif (Times) is rare and must not be introduced into chrome.
+
+Default tracking is `-0.006em` (about `-0.1px` at 16px). Weight 400 for reading, 500 for labels. Do not jump to 700 except a single product/plan title.
+
+```yaml
+typography:
+  display:
+    fontFamily: "universalSans, Inter, Geist, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: 30px
+    fontWeight: 700
+    lineHeight: 36px
+    letterSpacing: -0.01em
+  title:
+    fontFamily: "universalSans, Inter, Geist, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: 24px
+    fontWeight: 500
+    lineHeight: 32px
+    letterSpacing: -0.006em
+  title-sm:
+    fontFamily: "universalSans, Inter, Geist, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: 20px
+    fontWeight: 550
+    lineHeight: 28px
+    letterSpacing: -0.006em
+  body:
+    fontFamily: "universalSans, Inter, Geist, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 24px
+    letterSpacing: -0.006em
+  prompt:
+    fontFamily: "universalSans, Inter, Geist, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 28px
+    letterSpacing: -0.006em
+  label:
+    fontFamily: "universalSans, Inter, Geist, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: 14px
+    fontWeight: 500
+    lineHeight: 21px
+    letterSpacing: -0.006em
+  body-sm:
+    fontFamily: "universalSans, Inter, Geist, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 21px
+    letterSpacing: -0.006em
+  caption:
+    fontFamily: "universalSans, Inter, Geist, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 20px
+    letterSpacing: -0.006em
+  meta:
+    fontFamily: "universalSans, Inter, Geist, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 16px
+    letterSpacing: 0em
+  code:
+    fontFamily: "IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 20px
+    letterSpacing: 0em
+```
+
+| Role | Use |
+| --- | --- |
+| Display | One plan or product heading. Not the empty-state wordmark treatment, and never stacked. |
+| Title / Title-sm | Conversation title, section name, plan name. Weight 500–550, not black. |
+| Body / Prompt | Answers and the composer. Prompt line-height is looser (28px) so a single line breathes. |
+| Label | Buttons, nav, the model chip. Sentence case. Not uppercase. |
+| Caption / Meta | Timestamps, footnotes, legal. Meta is the floor — do not go below 12px. |
+| Code | Fenced blocks and inline code only. |
+
+The measured type scale on grok.com is tight: 24, 16, 15, 14, 13, 12, with 30px and 20px reserved for plan/product headings. 15px may appear in dense UI; prefer the roles above rather than inventing a new step. Do not set marketing-scale 72–96px headlines inside the product. That scale belongs to x.ai, not grok.com.
+
+## Layout
+
+One column, one task, generous empty field.
+
+```yaml
+spacing:
+  xxs: 2px
+  xs: 4px
+  sm: 8px
+  compact: 6px
+  md: 12px
+  lg: 16px
+  xl: 24px
+  2xl: 32px
+  section: 36px
+  3xl: 48px
+  4xl: 64px
+```
+
+The spacing base is 2px, but the rhythm people feel is an 8px grid. Use the named steps; do not invent 10px or 18px.
+
+- **Compact (4–8px).** Icon-to-label gaps, chip internals, metadata.
+- **Standard (12–16px).** Composer padding, control padding, list rhythm.
+- **Section (24–48px).** Gap from wordmark to composer, composer to callout, card to card. 36px is a measured interval — keep it when matching an existing stack, otherwise snap to 32 or 48.
+
+**Page models.**
+
+- **Home.** Vertical stack, horizontally centered: mark or wordmark, prompt composer (max about 720px), optional suggestion chips, one quiet callout. The rest of the viewport is empty on purpose.
+- **Conversation.** A reading column (about 680–760px) with the composer anchored to the bottom of that column, not stretched to the viewport edge. Sidebar history is a separate narrow rail; it does not compete with the answer.
+- **Plans.** Centered row of equal-height cards (three-up on desktop, stacked on small screens). One card may be emphasized; the others stay quiet.
+
+Breakpoints: stack to a single column under 768px. Touch targets stay at least 40px. No horizontal page scroll. Sidebar collapses; it does not squeeze the reading column into a sliver.
+
+## Elevation & Depth
+
+Depth is a surface change and a hairline, not a shadow.
+
+Grok's crawl shows several distinct shadows in the wild, but the designed system does not lean on them. Cards do not float. Modals, if any, may carry a single soft ambient shadow; product cards, plan cards, and the composer do not.
+
+- **Level 0 — Flat.** Canvas itself. No border, no shadow.
+- **Level 1 — Hairline.** 1px border in `{colors.hairline}` (light) or 12% white (dark). Composer, plan cards, callouts, secondary buttons.
+- **Level 2 — Surface shift.** Input `#F4F4F3` on paper `#FCFCFC`, or panel `#262626` on canvas `#050505`. This is how "raised" is supposed to read.
+- **Level 3 — Whisper.** Optional, rare: a very soft shadow only under a popover or the composer while focused. Never a stacked card shadow, never a colored glow except the aura.
+
+Selected or heavier containment uses a **2px** border, not a deeper shadow.
+
+## Shapes
+
+Corners are soft. Controls are pills. Nothing is sharp.
+
+```yaml
+rounded:
+  none: 0px
+  xs: 6px
+  sm: 8px
+  md: 12px
+  lg: 16px
+  xl: 24px
+  prompt: 28px
+  pill: 9999px
+```
+
+- **Pill `9999px`** is the interactive shape: buttons, chips, toggles, the circular send/voice control.
+- **Prompt `28px`** is the composer. Wide, soft, not a stadium unless the field is a single short line — the measured composer is a large rounded rectangle, with circular controls inside it.
+- **sm–xl (8–24px)** are surfaces: code blocks, callout panels, plan cards. 16px and 24px are the ones to reach for first. 6px is for tiny insets (code chips, kbd), not cards.
+- **none** is for full-bleed bands and the page itself. Do not square a button to match a card.
+
+## Motion & Micro-interaction
+
+Calm. If a motion can be deleted and the product still feels finished, delete it.
+
+```yaml
+motion:
+  hover:
+    duration: 150ms
+    delay: 0ms
+    timingFunction: ease-out
+  press:
+    duration: 100ms
+    delay: 0ms
+    timingFunction: ease-out
+  focus:
+    duration: 180ms
+    delay: 0ms
+    timingFunction: ease-out
+  aura:
+    duration: 2400ms
+    delay: 0ms
+    timingFunction: ease-in-out
+```
+
+- Hover and focus change opacity, border, or background by one surface step. No scale-up, no bounce, no parallax.
+- Press may drop opacity slightly (about 0.92). Do not squash the pill.
+- The warm edge aura, when present, breathes slowly (well over a second). It is atmosphere at the edge of the composer or the page, not a loading spinner.
+- Streaming text appears as text, not as a theatrical reveal. A small thinking indicator is enough.
+- Respect `prefers-reduced-motion`: kill the aura pulse and keep opacity changes instant.
+
+## Voice & Content Strategy
+
+The chrome speaks in short, plain labels. The model speaks in the answer.
+
+- **Sentence case** everywhere: "Sign up", "New chat", "Fast". Not "SIGN UP", not title case for every noun.
+- **Labels are verbs or nouns, not slogans.** The composer placeholder is a question the product is ready to hear ("What do you want to know?"), not a marketing line.
+- **One idea per surface.** A callout has a title, one sentence, one action. A plan card has a name, a price, one CTA, and a quiet feature list.
+- **No exclamation points in chrome.** No emoji as iconography. No "Let's go" energy.
+- **Answer chrome stays out of the way.** Copy, regenerate, and thumbs sit in a lightweight row under the answer, smaller than body and lower contrast than the text.
+- **Empty states are an invitation, not an error.** Center the composer. Do not fill the void with tips, carousels, or three feature columns.
+- **Legal and privacy** stay at caption size, muted, and out of the hero.
+
+## Components
+
+```yaml
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    padding: 8px 16px
+    height: 36px
+  button-primary-hover:
+    backgroundColor: "#1A1A1A"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.pill}"
+  button-secondary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    padding: 8px 16px
+    height: 36px
+  button-ghost:
+    backgroundColor: transparent
+    textColor: "{colors.secondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    padding: 8px 12px
+  icon-button:
+    backgroundColor: transparent
+    textColor: "{colors.primary}"
+    rounded: "{rounded.pill}"
+    size: 36px
+  voice-button:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.pill}"
+    size: 36px
+  prompt-bar:
+    backgroundColor: "{colors.surface-input}"
+    textColor: "{colors.primary}"
+    typography: "{typography.prompt}"
+    rounded: "{rounded.prompt}"
+    padding: 12px 16px
+  chip:
+    backgroundColor: "{colors.surface-chip}"
+    textColor: "{colors.primary}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.pill}"
+    padding: 6px 12px
+  chip-model:
+    backgroundColor: transparent
+    textColor: "{colors.primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    padding: 4px 10px
+  sidebar-item:
+    backgroundColor: transparent
+    textColor: "{colors.primary}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+    padding: 8px 12px
+  plan-card:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.on-dark}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.xl}"
+    padding: 24px
+  callout:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.primary}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.lg}"
+    padding: 16px
+```
+
+### Prompt composer
+
+The product. A wide field on `{colors.surface-input}`, radius `{rounded.prompt}`, padding 12–16px. Anatomy, left to right: a leading **+** (attach), the prompt (placeholder in `{colors.secondary}`), a compact model selector ("Fast" or the current mode, pill, transparent), a mic, and a **filled ink circle** for voice or send. On dark home the field is charcoal on black with the same anatomy. The send control is circular, never a rectangle. Do not put a border rainbow, a gradient fill, or the orange aura *inside* the field — if the aura exists it sits outside the edge.
 
 ### Buttons
-**Primary (Sign up):** pill, background #e6e5e3, text #1e1d1d, no border, height 36px, padding 0 12px, 15px / 525, radius 999px.
-**Secondary / outline (Sign in):** pill, transparent background, 1px solid #383836, text #e6e5e3, height 36px, radius 999px.
-**Ghost / icon:** transparent, radius 999px (icon buttons 32–36px), color secondary; hover uses white 6%.
-**Soft circle (composer "+"):** 32×32, background white 8%, radius 999px.
-**Small pill (cookie banner):** height 29px, padding 4px 12px, 14px / 500, radius 9999px; primary white #fcfcfc.
 
-### Pill input (composer)
-- Background #191919, 1px solid #383836, radius 29px (token --grok-radius-composer 28px), height 58px, padding 12px.
-- Text 15px / 425; placeholder tertiary (#e6e5e3 at 46.7%).
-- No drop shadow on the resting composer on the home page.
+Primary is an ink pill with white 14px/500 label, padding `8px 16px`, height about 36px. Secondary is paper (or transparent on dark) with a 1px hairline and ink label — same pill, same type. Ghost is mute text for tertiary actions (sidebar utilities, answer tools). There is no blue primary button. On dark, the filled action inverts: white pill, ink label, used sparingly (one per view).
 
-### List rows (suggestions)
-- Height 48px, radius 10px, padding 0 12px 0 13px, text secondary, 15px.
+### Chips
 
-### Cards / surfaces
-- Cookie notice: background #1e1d1d, 1px border white 12%, radius 16px, padding 14px 16px.
-- Panels use radius 16px; cards 18px; overlays 20px; islands 22px.
+Suggestion chips are `{colors.surface-chip}` pills, 14px, ink text. The model selector is a transparent pill with a hairline or no fill, label weight 500. Do not turn chips into outlined cards.
 
-### Navigation
-- Minimal top bar: logo left, actions right (icon + outline pill + primary pill). Height of title bar token 56px.
-- Nav items: 15px, text primary/secondary, hover white 6%, rounded 10–12px.
+### Answer row
 
-### Badges
-- Small pill (radius 999px), 12px text, semantic color text on that color at 14% opacity.
+Body type on the canvas. Actions (copy, retry, like) are 16–20px monoline icons in `{colors.secondary}`, sitting in a row with `{spacing.sm}` gaps, under the answer — never a toolbar that boxes the text. Follow-up suggestions reuse the chip.
 
-### Modals / drawers
-- Radius 16–20px, surface #191919 or #282726, hairline border, scrim ~50% black, shadow --grok-elevation-modal (dark): 0 12px 40px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.35).
+### Sidebar
 
----
+Narrow rail, same canvas as the page (do not gray the whole sidebar into a different product). Items are 14px, radius 12px, padding `8px 12px`. Hover is a surface shift (`surface-chip` on light, white at about 6% on dark), not a colored selection bar. The active chat is ink at full strength; inactive titles may drop to secondary.
 
-## 5. Layout Principles
+### Plan card
 
-### Spacing scale
-1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 20, 24px (--grok-space-*), paragraph 16px, heading-before 32px.
+Dark panel `#262626`, radius 24px, padding 24px, 1px quiet outline. White price and name, muted gray feature lines, one pill CTA. Cards in a row share a height. Emphasize at most one plan, with a restrained treatment — not a saturated fill.
 
-### Container
-- --grok-page-max-width: 800px for reading; home column/composer measured 764px wide.
-- For data-dense trader tables, keep a wider canvas (up to ~1120px) while using Grok surfaces, radii and spacing.
+### Callout
 
-### Row heights
-- --grok-row-height 40px; suggestion rows 48px; buttons 32–36px.
+Sits under the composer and must not become a second hero. Title, one line, optional compact tag, one action. Hairline, radius 16px, low density.
 
-### Border-radius scale
-2, 4 (xs), 6 (sm), 8 (md), 10 (control), 12 (lg), 14 (alert), 16 (panel), 18 (card), 20 (overlay), 22 (island), 24 (xl), 28 (composer), 999 (full).
+### Icons
 
----
+Monoline, outline, about **1.5px** stroke, sizes **16 / 20 / 24**. Color follows the text role (ink or mute), never the orange, never the link blue. The mark is the Grok slash-circle; do not redraw it as a chat bubble, a sparkle, or a robot.
 
-## 6. Depth & Elevation (dark)
-| Level | Treatment |
-| :--- | :--- |
-| Flat | no shadow; separation by surface tone + hairline border |
-| Raised | 0 2px 8px rgba(0,0,0,.18) |
-| Outline diffuse | 0 0 0 1px rgba(255,255,255,.086), 0 12px 32px rgba(0,0,0,.25) |
-| Menu / composer | 0 2px 6px rgba(0,0,0,.30), 0 8px 12px rgba(0,0,0,.25) |
-| Overlay | 0 4px 16px rgba(0,0,0,.40), 0 1px 3px rgba(0,0,0,.30) |
-| Modal | 0 12px 40px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.35) |
+### Dark-mode rule
 
-Motion: durations .12s fast, .18s base, .2s morph/pane; easing cubic-bezier(.2, 0, 0, 1).
+Invert paper and ink. Do not invert the orange into a blue, and do not invent a dark-mode accent. `{colors.primary}` becomes the text color `#FCFCFC` on dark surfaces; filled controls become white-on-ink. Tokens above name the light-workspace defaults; dark uses `canvas-dark`, `on-dark`, `on-dark-muted`, and `panel`.
 
----
+## Do's and Don'ts
 
-## 7. Do's and Don'ts
+**Do**
 
-### Do
-- Use #1e1d1d canvas, #191919 composer/elevated, #282726 pane.
-- Use #e6e5e3 primary text, ≈ #9f9e9d secondary, ≈ #7b7a79 tertiary.
-- Use pill buttons (999px); primary = light #e6e5e3 with dark text; secondary = outline #383836.
-- Use hairline borders #383836 or white 6–14%.
-- Use 16px radius for panels, 10px for controls/rows, full pills for badges and inputs.
-- Keep one sans-serif family everywhere; use tabular-nums for numbers.
+- Keep one task on screen. Center the composer. Leave the field empty.
+- Set Universal Sans (or Inter / Geist) at weight 400/500 with `-0.006em` tracking.
+- Use ink pills and hairline pills only. Radius is pill for controls, 16–28px for surfaces.
+- Separate surfaces by a 1px hairline or a one-step gray, not by drop shadow.
+- Use orange (`#FF6A3D` / `#FF6B35`) as a rare edge aura or a single promotional word.
+- Keep answer actions smaller and quieter than the answer.
+- Use sentence case and short labels.
 
-### Don't
-- Don't use pure black #000000 canvases or cold blue-black surfaces.
-- Don't use gradients, neon glows or purple ambient light.
-- Don't use serif or monospace fonts.
-- Don't use sharp 0px corners on containers or buttons.
-- Don't use semantic colors for decoration; only for status and deltas.
+**Don't**
 
----
-
-## 8. Responsive Behavior
-- Desktop ≥ 1024px: full top bar with inline nav and actions.
-- Tablet/mobile < 768px: nav collapses into a menu; actions stay visible; content padding reduces from 24px to 16px.
-- Tables scroll horizontally inside their panel.
-- Touch targets ≥ 36px (Grok buttons 36px; rows 40–48px).
-
----
-
-## 9. Agent Prompt Guide
-
-### Quick Color Reference
-- Canvas: #1e1d1d · Pane: #282726 · Elevated/composer: #191919
-- Text: #e6e5e3 / #9f9e9d / #7b7a79
-- Border: #383836 · Strong border: #605e59
-- Primary button: #e6e5e3 bg, #1e1d1d text
-- Accent #0087fd · Success #26c873 · Warn #ff9704 · Danger #ff283a · Purple #7b5ffd
-
-### Iteration Guide
-1. Canvas #1e1d1d, panels #191919 with 1px #383836 border, radius 16px, no glow.
-2. Font: system sans-serif stack only; page title 28px weight 500–600; body 14–15px.
-3. Buttons and badges are pills (999px); inputs are pills.
-4. Primary CTA is light (#e6e5e3) with dark text; secondary is outline.
-5. Hover states use white 6%; active nav uses white 8–10%.
-6. Status: Live #26c873, Warming #ff9704, Signal #7b5ffd, negative #ff283a, each on 14% tint.
-7. Shadows only on drawers/menus.
+- Don't put orange, blue, or a gradient on buttons, the logo, or large surfaces.
+- Don't import the x.ai marketing system: no 96px headlines, no Geist Mono eyebrows, no uppercase tracked labels, no brutalist terminal chrome.
+- Don't add a second accent, an illustration style, or a sparkle motif.
+- Don't square corners on controls or harden shadows under cards.
+- Don't fill the home viewport with feature grids, carousels, or onboarding cards.
+- Don't drop body text below `#636363` on paper or below `#9E9E9E` on black for anything the user must read.
+- Don't use emoji as icons, or Inter Display / a serif as the UI face.
+- Don't let the sidebar, the callout, or the plan grid become visually louder than the composer or the answer.
