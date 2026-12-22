@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { CandlestickChart, Check, Copy, ScanSearch } from "lucide-react";
+import { useI18n } from "@/lib/solpulse/i18n";
 
 export function ReticleMark({ size = 22 }: { size?: number }) {
   return (
@@ -71,6 +72,7 @@ function showCopiedToast() {
 }
 
 export function CopiedToast() {
+  const { t } = useI18n();
   const [visible, setVisible] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -96,28 +98,33 @@ export function CopiedToast() {
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
       <p className={`toast frost rounded-full px-4 py-2 text-sm text-ink ${visible ? "toast-in" : "toast-out"}`} role="status">
-        Copied!
+        {t.copied}
       </p>
     </div>
   );
 }
 
+export async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  showCopiedToast();
+}
+
 export function CopyMintButton({ mint }: { mint: string }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(mint);
-    } catch {
-      const area = document.createElement("textarea");
-      area.value = mint;
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand("copy");
-      area.remove();
-    }
+    await copyText(mint);
     setCopied(true);
-    showCopiedToast();
     window.setTimeout(() => setCopied(false), 1400);
   };
 
@@ -129,7 +136,7 @@ export function CopyMintButton({ mint }: { mint: string }) {
         void copy();
       }}
       className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink"
-      aria-label={copied ? "Copied" : "Copy mint"}
+      aria-label={copied ? t.copied : t.copyMint}
     >
       {copied ? <Check className="size-4" strokeWidth={1.5} /> : <Copy className="size-4" strokeWidth={1.5} />}
     </button>
@@ -182,6 +189,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -207,7 +215,7 @@ export function ConfirmDialog({
         <p id="confirm-body">{body}</p>
         <div className="dialog-actions">
           <button type="button" className="btn-quiet" onClick={onCancel}>
-            Cancel
+            {t.cancel}
           </button>
           <button type="button" className="btn-solid" onClick={onConfirm}>
             {confirmLabel}

@@ -1,11 +1,8 @@
-import { VersionedTransaction } from "@solana/web3.js";
-import { getPhantom } from "./phantom";
+import { signAndSend } from "./wallet";
 
 const SOL = "So11111111111111111111111111111111111111112";
 
 export async function swapSolForMint(input: { owner: string; mint: string; sol: number; slippagePct: number }) {
-  const provider = getPhantom();
-  if (!provider?.signAndSendTransaction) throw new Error("Phantom cannot send a swap in this browser.");
   if (input.mint === SOL) throw new Error("That mint is already SOL.");
   const lamports = Math.round(input.sol * 1_000_000_000);
   if (lamports <= 0) throw new Error("Set a swap size above 0.");
@@ -33,9 +30,5 @@ export async function swapSolForMint(input: { owner: string; mint: string; sol: 
   const raw = atob(built.swapTransaction);
   const bytes = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
-  const transaction = VersionedTransaction.deserialize(bytes);
-  const sent = await provider.signAndSendTransaction(transaction);
-  const signature = typeof sent === "string" ? sent : sent.signature;
-  if (!signature) throw new Error("Phantom did not return a signature.");
-  return signature;
+  return signAndSend(input.owner, bytes);
 }

@@ -5,14 +5,15 @@ Zero-cost ($0/month) Solana Established Token Momentum Sniper in **Shadow Mode**
 ## Quick Start
 
 ```bash
-cp .env.example .env
-npm install
-npm run build
-npm test
-npm start
+cp -n .env.example .env   # keeps an existing .env
+pnpm install
+pnpm test:bot
+pnpm start                # paper-trading bot + API on http://localhost:3456
+pnpm dev                  # web app on http://localhost:8080 (separate terminal)
 ```
 
-Open **http://localhost:3456** in your browser.
+Check the bot at **http://localhost:3456/api/health**. Use `pnpm dev:bot` to restart it on code changes.
+The web app does not read from the bot yet; it still runs its own in-browser simulation.
 
 ## Architecture (3-Tier Zero-Cost Data Feed)
 - **Tier A (`src/universe/`)**: Discovers & enriches established Solana tokens every 10 minutes via DEX Screener + Solana RPC `getAccountInfo` (mint/freeze authority & decimals, 1h TTL cache).

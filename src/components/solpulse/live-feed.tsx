@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Search, X, Zap } from "lucide-react";
 import type { ClientProfile, LiveTokenSnapshot, TriggerEvent } from "@/lib/solpulse/types";
 import { deltaTone, formatAge, formatCount, formatPct, formatPrice, formatTime, formatUsd, toneClass } from "@/lib/solpulse/format";
-import { shortAddress } from "@/lib/solpulse/phantom";
+import { useWallet } from "@/lib/solpulse/wallet";
+import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
 import { swapSolForMint } from "@/lib/solpulse/swap";
 import { useTheme } from "@/lib/solpulse/theme";
@@ -27,12 +28,12 @@ interface LiveFeedProps {
   onSimulate: () => void;
   simNotice: string | null;
   wallet: string | null;
-  canConnect: boolean;
   onConnect: () => void;
   onSnipe: (mint: string) => void;
 }
 
 export function LiveFeed(props: LiveFeedProps) {
+  const { t, tr } = useI18n();
   const {
     tokens,
     events,
@@ -41,7 +42,6 @@ export function LiveFeed(props: LiveFeedProps) {
     onSimulate,
     simNotice,
     wallet,
-    canConnect,
     onConnect,
     onSnipe,
   } = props;
@@ -144,7 +144,7 @@ export function LiveFeed(props: LiveFeedProps) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="sticky top-0 z-20 bg-canvas px-4 py-4 md:px-8">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div role="tablist" aria-label="Pairs sections" className="flex items-baseline gap-6">
+          <div role="tablist" aria-label={t.pairsSections} className="flex items-baseline gap-6">
             <button
               type="button"
               role="tab"
@@ -155,7 +155,7 @@ export function LiveFeed(props: LiveFeedProps) {
               }}
               className={`text-2xl ${panel === "tape" ? "font-medium text-ink" : "text-mute"}`}
             >
-              Pairs
+              {t.pairs}
             </button>
             <button
               type="button"
@@ -164,7 +164,7 @@ export function LiveFeed(props: LiveFeedProps) {
               onClick={() => setPanel("decisions")}
               className={`inline-flex items-baseline gap-2 text-2xl ${panel === "decisions" ? "font-medium text-ink" : "text-mute"}`}
             >
-              Decisions
+              {t.decisions}
               {unread.length > 0 ? <span className="text-sm font-normal">{unread.length}</span> : null}
             </button>
           </div>
@@ -178,11 +178,11 @@ export function LiveFeed(props: LiveFeedProps) {
                   onChange={(event) => setQuery(event.target.value)}
                   onFocus={() => setFocused(true)}
                   onBlur={() => setFocused(false)}
-                  placeholder="Symbol or mint"
+                  placeholder={t.searchPlaceholder}
                   className="h-full min-w-0 flex-1 bg-transparent text-base leading-6 outline-none placeholder:text-mute"
                 />
                 {query ? (
-                  <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="text-mute">
+                  <button type="button" aria-label={t.clearSearch} onClick={() => setQuery("")} className="text-mute">
                     <X className="size-4" strokeWidth={1.5} />
                   </button>
                 ) : !focused ? (
@@ -191,16 +191,16 @@ export function LiveFeed(props: LiveFeedProps) {
               </div>
               <button type="button" onClick={onSimulate} disabled={simulating} className="btn-line shrink-0">
                 <Zap className="size-4" strokeWidth={1.5} />
-                {simulating ? "Testing" : "Test signal"}
+                {simulating ? t.testing : t.testSignal}
               </button>
             </div>
           ) : (
-            <div role="group" aria-label="Read state" className="flex gap-2">
+            <div role="group" aria-label={t.readState} className="flex gap-2">
               {(
                 [
-                  ["all", "All"],
-                  ["unread", "Unread"],
-                  ["read", "Read"],
+                  ["all", t.all],
+                  ["unread", t.unread],
+                  ["read", t.read],
                 ] as const
               ).map(([id, label]) => (
                 <button key={id} type="button" aria-pressed={readFilter === id} onClick={() => setReadFilter(id)} className="chip">
@@ -216,13 +216,13 @@ export function LiveFeed(props: LiveFeedProps) {
         {panel === "decisions" ? (
           <p className="max-w-prose text-pretty text-base leading-6 text-mute">
             {unread.length > 0
-              ? `${unread.length} still unread. Open one to mark it read, or clear the banner.`
+              ? fill(t.unreadIntro, { count: unread.length })
               : events.length === 0
-                ? "No decision yet. A rule has to cross, or you can run Test signal from Pairs."
-                : "Everything here has been read."}
+                ? t.noDecisions
+                : t.allRead}
           </p>
         ) : simNotice ? (
-          <p className="text-base">{simNotice}</p>
+          <p className="text-base">{tr(simNotice)}</p>
         ) : null}
 
       {panel === "tape" && opened ? (
@@ -230,7 +230,6 @@ export function LiveFeed(props: LiveFeedProps) {
           token={opened}
           event={events.find((item) => item.mint === opened.mint) ?? null}
           wallet={wallet}
-          canConnect={canConnect}
           onBack={() => setPicked(null)}
           onConnect={onConnect}
           onSnipe={() => onSnipe(opened.mint)}
@@ -240,32 +239,32 @@ export function LiveFeed(props: LiveFeedProps) {
             {!feedLive && !feedError ? (
               <TapeSkeleton />
             ) : !feedLive ? (
-              <p className="px-1 py-6 text-base text-mute">DEX Screener did not answer.</p>
+              <p className="px-1 py-6 text-base text-mute">{tr("DEX Screener did not answer.")}</p>
             ) : (
             <div className="tape-grid" role="table">
               <div className="tape-row tape-head" role="row">
                 <div className="tape-pair" role="columnheader">
-                  <span className="col-span-3">Pair</span>
+                  <span className="col-span-3">{t.pair}</span>
                   <span className="size-9 shrink-0" aria-hidden="true" />
                 </div>
-                <SortHead label="5m" title="5 minute change" active={sortKey === "change1mPct"} onClick={() => toggleSort("change1mPct")} icon={SortIcon} />
-                <SortHead label="1h" title="1 hour change" active={sortKey === "change1hPct"} onClick={() => toggleSort("change1hPct")} icon={SortIcon} />
-                <SortHead label="6h" title="6 hour change" active={sortKey === "change6hPct"} onClick={() => toggleSort("change6hPct")} icon={SortIcon} />
-                <SortHead label="24h" title="24 hour change" active={sortKey === "change24hPct"} onClick={() => toggleSort("change24hPct")} icon={SortIcon} />
-                <div className="tape-num" role="columnheader">Price</div>
-                <SortHead label="Volume" title="24 hour volume" active={sortKey === "volume24hUsd"} onClick={() => toggleSort("volume24hUsd")} icon={SortIcon} />
-                <SortHead label="Traders" title="24 hour traders" active={sortKey === "traders24h"} onClick={() => toggleSort("traders24h")} icon={SortIcon} />
-                <SortHead label="Liquidity" active={sortKey === "liquidityUsd"} onClick={() => toggleSort("liquidityUsd")} icon={SortIcon} />
-                <SortHead label="Age" active={sortKey === "poolAgeDays"} onClick={() => toggleSort("poolAgeDays")} icon={SortIcon} />
-                <div className="tape-links" role="columnheader">Links</div>
+                <SortHead label={t.m5} title={t.m5Title} active={sortKey === "change1mPct"} onClick={() => toggleSort("change1mPct")} icon={SortIcon} />
+                <SortHead label={t.h1} title={t.h1Title} active={sortKey === "change1hPct"} onClick={() => toggleSort("change1hPct")} icon={SortIcon} />
+                <SortHead label={t.h6} title={t.h6Title} active={sortKey === "change6hPct"} onClick={() => toggleSort("change6hPct")} icon={SortIcon} />
+                <SortHead label={t.h24} title={t.h24Title} active={sortKey === "change24hPct"} onClick={() => toggleSort("change24hPct")} icon={SortIcon} />
+                <div className="tape-num" role="columnheader">{t.price}</div>
+                <SortHead label={t.volume} title={t.volumeTitle} active={sortKey === "volume24hUsd"} onClick={() => toggleSort("volume24hUsd")} icon={SortIcon} />
+                <SortHead label={t.traders} title={t.tradersTitle} active={sortKey === "traders24h"} onClick={() => toggleSort("traders24h")} icon={SortIcon} />
+                <SortHead label={t.liquidity} active={sortKey === "liquidityUsd"} onClick={() => toggleSort("liquidityUsd")} icon={SortIcon} />
+                <SortHead label={t.age} active={sortKey === "poolAgeDays"} onClick={() => toggleSort("poolAgeDays")} icon={SortIcon} />
+                <div className="tape-links" role="columnheader">{t.links}</div>
               </div>
               {rows.length === 0 ? (
                 <div className="tape-row" role="row">
                   <div className="tape-empty" role="cell">
-                    {query ? `Nothing matches “${query}”.` : "No pairs in the bench yet."}{" "}
+                    {query ? fill(t.noMatch, { query }) : t.noPairs}{" "}
                     {query ? (
                       <button type="button" onClick={() => setQuery("")} className="text-ink underline underline-offset-4">
-                        Clear
+                        {t.clear}
                       </button>
                     ) : null}
                   </div>
@@ -292,17 +291,17 @@ export function LiveFeed(props: LiveFeedProps) {
           {newest ? (
             <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-base">
-                <span className="font-medium">{unread.length} unread.</span> {newest.symbol}{" "}
-                {newest.decision === "TRIGGERED" ? "entered on paper" : "was rejected"}.
+                <span className="font-medium">{fill(t.unreadCount, { count: unread.length })}</span> {newest.symbol}{" "}
+                {newest.decision === "TRIGGERED" ? t.enteredOnPaper : t.wasRejected}
               </p>
               <button type="button" onClick={() => markAllEventsRead()} className="btn-line shrink-0">
-                Mark read
+                {t.markAllRead}
               </button>
             </div>
           ) : null}
           {shownDecisions.length === 0 ? (
             <p className="text-base leading-6 text-mute">
-              {events.length === 0 ? "Nothing to read yet." : readFilter === "unread" ? "Nothing unread." : "Nothing in this filter."}
+              {events.length === 0 ? t.nothingYet : readFilter === "unread" ? t.nothingUnread : t.nothingInFilter}
             </p>
           ) : (
             <ol>
@@ -316,14 +315,14 @@ export function LiveFeed(props: LiveFeedProps) {
                       <p className={`flex min-w-0 items-baseline gap-1 text-base ${read ? "text-mute" : ""}`}>
                         <span className="truncate font-medium" title={event.symbol}>{event.symbol}</span>
                         <span className={`shrink-0 ${event.decision === "TRIGGERED" ? "text-up" : "text-down"}`}>
-                          {event.decision === "TRIGGERED" ? "entered on paper" : "was rejected"}
+                          {event.decision === "TRIGGERED" ? t.enteredOnPaper : t.wasRejected}
                         </span>
                       </p>
-                      <p className="mt-1 truncate text-sm leading-5 text-mute" title={`${event.profileName}. ${event.reason}`}>
-                        {event.profileName}. {event.reason}
+                      <p className="mt-1 truncate text-sm leading-5 text-mute" title={`${tr(event.profileName)} · ${tr(event.reason)}`}>
+                        {tr(event.profileName)} · {tr(event.reason)}
                       </p>
                       <p className="num mt-2 text-xs text-mute">
-                        {formatPct(event.change1mPct)} at {formatTime(event.ts)}
+                        {formatPct(event.change1mPct)} {fill(t.eventAt, { time: formatTime(event.ts) })}
                       </p>
                     </button>
                     <button
@@ -331,7 +330,7 @@ export function LiveFeed(props: LiveFeedProps) {
                       onClick={() => (read ? markEventUnread(event.id) : markEventRead(event.id))}
                       className="shrink-0 text-sm text-mute hover:text-ink"
                     >
-                      {read ? "Unread" : "Read"}
+                      {read ? t.setUnread : t.setRead}
                     </button>
                   </li>
                 );
@@ -455,6 +454,7 @@ function TokenRow({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const { t, lang } = useI18n();
   const live = token.warmedUp && !token.unreliable;
   const status = tokenStatus(token, signal, threshold);
   return (
@@ -465,8 +465,8 @@ function TokenRow({
         <div className="min-w-0 flex-1 overflow-hidden">
           <p className="flex min-w-0 items-center gap-1 font-medium">
             <span className="truncate" title={token.symbol}>{token.symbol}</span>
-            {status === "signal" ? <span className="shrink-0 font-normal text-up">Signal</span> : null}
-            {status === "warming" ? <span className="shrink-0 font-normal text-warn">Warming</span> : null}
+            {status === "signal" ? <span className="shrink-0 font-normal text-up">{t.signal}</span> : null}
+            {status === "warming" ? <span className="shrink-0 font-normal text-warn">{t.warming}</span> : null}
           </p>
           <p className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-xs text-mute" title={token.name}>{token.name}</span>
@@ -489,7 +489,7 @@ function TokenRow({
       <div className="tape-num text-mute" role="cell">{formatUsd(token.volume24hUsd)}</div>
       <div className="tape-num text-mute" role="cell">{formatCount(token.traders24h)}</div>
       <div className="tape-num text-mute" role="cell">{formatUsd(token.liquidityUsd)}</div>
-      <div className="tape-num text-mute" role="cell">{formatAge(token.poolAgeDays)}</div>
+      <div className="tape-num text-mute" role="cell">{formatAge(token.poolAgeDays, lang)}</div>
       <div className="tape-links" role="cell">
         <TokenLinks mint={token.mint} pairUrl={token.pairUrl} />
       </div>
@@ -498,6 +498,7 @@ function TokenRow({
 }
 
 function PairSocials({ socials }: { socials: LiveTokenSnapshot["socials"] }) {
+  const { t } = useI18n();
   if (!socials?.length) return null;
   return (
     <span className="inline-flex shrink-0 items-center gap-1 text-mute">
@@ -505,7 +506,7 @@ function PairSocials({ socials }: { socials: LiveTokenSnapshot["socials"] }) {
         <OutboundLink
           key={social.kind}
           href={social.url}
-          aria-label={social.kind}
+          aria-label={social.kind === "website" ? t.website : social.kind}
           onClick={(event) => event.stopPropagation()}
           className="text-mute hover:text-ink"
         >
@@ -550,7 +551,6 @@ function PairPage({
   token,
   event,
   wallet,
-  canConnect,
   onBack,
   onConnect,
   onSnipe,
@@ -558,13 +558,14 @@ function PairPage({
   token: LiveTokenSnapshot;
   event: TriggerEvent | null;
   wallet: string | null;
-  canConnect: boolean;
   onBack: () => void;
   onConnect: () => void;
   onSnipe: () => void;
 }) {
   const { theme } = useTheme();
   const liveSwap = useBench((state) => state.liveSwap);
+  const { t, tr, lang } = useI18n();
+  const walletName = useWallet((state) => state.active?.name) ?? t.yourWallet;
   const [chartReady, setChartReady] = useState(false);
   const [confirmSnipe, setConfirmSnipe] = useState(false);
   const [swapError, setSwapError] = useState<string | null>(null);
@@ -572,9 +573,9 @@ function PairPage({
   const live = token.warmedUp && !token.unreliable;
   const authorities =
     token.mintAuthorityRevoked && token.freezeAuthorityRevoked
-      ? "Mint and freeze authorities are revoked."
+      ? t.authoritiesRevoked
       : token.mintAuthorityRevoked === false || token.freezeAuthorityRevoked === false
-        ? "An authority is still set."
+        ? t.authoritySet
         : null;
   useEffect(() => {
     setChartReady(false);
@@ -582,7 +583,7 @@ function PairPage({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 xl:flex-row">
       <article className="w-full shrink-0 xl:max-w-sm">
-      <button type="button" onClick={onBack} aria-label="Back" className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink">
+      <button type="button" onClick={onBack} aria-label={t.back} className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink">
         <ArrowLeft className="size-5" strokeWidth={1.5} />
       </button>
       <div className="mt-6 flex items-center gap-3">
@@ -598,50 +599,55 @@ function PairPage({
       <p className={`mt-6 text-xl font-medium tabular-nums ${live ? toneClass(deltaTone(token.change1mPct)) : "text-mute"}`}>
         {live ? formatPct(token.change1mPct) : "—"}
       </p>
-      <p className="text-base text-mute">in five minutes</p>
+      <p className="text-base text-mute">{t.inFiveMinutes}</p>
       <p className="mt-2 text-base tabular-nums">{formatPrice(token.priceUsd)}</p>
       <p className="mt-4 max-w-prose text-base leading-6 text-mute">
         {live
-          ? `The pool is ${formatAge(token.poolAgeDays)} old, with ${formatUsd(token.liquidityUsd)} of liquidity and a ${formatUsd(token.marketCapUsd)} market cap. ${token.uniqueBuyers5m} buyers in five minutes.`
-          : `Still warming, so the five-minute move is not used yet. The pool is ${formatAge(token.poolAgeDays)} old with ${formatUsd(token.liquidityUsd)} of liquidity.`}
+          ? fill(t.pairSummary, {
+              age: formatAge(token.poolAgeDays, lang),
+              liquidity: formatUsd(token.liquidityUsd),
+              cap: formatUsd(token.marketCapUsd),
+              buyers: token.uniqueBuyers5m,
+            })
+          : fill(t.pairWarming, { age: formatAge(token.poolAgeDays, lang), liquidity: formatUsd(token.liquidityUsd) })}
         {authorities ? ` ${authorities}` : ""}
       </p>
       {event ? (
         <p className="mt-4 max-w-prose text-base leading-6">
           <span className={event.decision === "TRIGGERED" ? "text-up" : "text-down"}>
-            {event.decision === "TRIGGERED" ? "Entered on paper" : "Rejected"}
+            {event.decision === "TRIGGERED" ? t.enteredLabel : t.rejectedLabel}
           </span>
           <span className="text-mute">
             {" "}
-            at {formatTime(event.ts)}. {event.reason}
+            {fill(t.eventAt, { time: formatTime(event.ts) })} · {tr(event.reason)}
           </span>
         </p>
       ) : null}
       <div className="mt-6 space-y-3">
         {wallet ? (
           <button type="button" onClick={() => setConfirmSnipe(true)} className="btn-solid" disabled={swapping}>
-            {liveSwap ? "Swap" : "Paper snipe"}
+            {liveSwap ? t.swap : t.paperSnipe}
           </button>
         ) : (
-          <button type="button" onClick={onConnect} disabled={!canConnect} className="btn-solid">
-            Connect Phantom
+          <button type="button" onClick={onConnect} className="btn-solid">
+            {t.connect}
           </button>
         )}
         <p className="text-base text-mute">
           {swapError
-            ? swapError
+            ? tr(swapError)
             : wallet
               ? liveSwap
-                ? `Tagged ${shortAddress(wallet)}. Phantom approves the swap.`
-                : `Tagged ${shortAddress(wallet)}. Signs nothing.`
-              : "Phantom only names the paper fill."}
+                ? fill(t.walletSwapReady, { wallet: walletName })
+                : fill(t.walletPaperReady, { wallet: walletName })
+              : t.walletOnlyNames}
         </p>
       </div>
       </article>
       <div className="dex-embed">
         {chartReady ? null : <div className="shimmer absolute inset-0" aria-hidden="true" />}
         <iframe
-          title={`${token.symbol} on DEX Screener`}
+          title={fill(t.chartTitle, { symbol: token.symbol })}
           src={dexEmbed(token.pairUrl, theme)}
           loading="lazy"
           allow="fullscreen"
@@ -651,13 +657,13 @@ function PairPage({
       </div>
       <ConfirmDialog
         open={confirmSnipe}
-        title={liveSwap ? `Swap SOL for ${token.symbol}?` : `Paper snipe ${token.symbol}?`}
+        title={fill(liveSwap ? t.swapTitle : t.snipeTitle, { symbol: token.symbol })}
         body={
           liveSwap
-            ? "Phantom will ask you to sign a real swap. It does not send until you approve."
-            : "This opens a paper position at the current price. The entry cannot be undone."
+            ? fill(t.swapBody, { wallet: walletName })
+            : t.snipeBody
         }
-        confirmLabel={liveSwap ? "Swap" : "Paper snipe"}
+        confirmLabel={liveSwap ? t.swap : t.paperSnipe}
         onCancel={() => setConfirmSnipe(false)}
         onConfirm={() => {
           setConfirmSnipe(false);

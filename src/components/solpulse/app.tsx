@@ -2,22 +2,30 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { useBench } from "@/lib/solpulse/store";
 import { loadDexFeed } from "@/lib/solpulse/feed";
-import { usePhantom } from "@/lib/solpulse/use-phantom";
-import { LangProvider } from "@/lib/solpulse/i18n";
+import { disconnectWallet, useWallet, useWalletDiscovery } from "@/lib/solpulse/wallet";
+import { fill, LangProvider, useI18n } from "@/lib/solpulse/i18n";
 import { ThemeProvider } from "@/lib/solpulse/theme";
 import { SideRail, type NavTab } from "./nav";
 import { LiveFeed } from "./live-feed";
 import { ShadowLog } from "./shadow-log";
 import { ConnectionsView } from "./connections";
 import { CopiedToast } from "./primitives";
+import { WalletPicker } from "./wallet-picker";
 
-const TITLES: Record<NavTab, string> = {
-  live: "SolPulse · Pairs",
-  shadow: "SolPulse · Paper log",
-  connections: "SolPulse · Feeds",
-};
+const TITLES = { live: "pairs", shadow: "paperLog", connections: "feeds" } as const;
 
 export function SolPulseApp() {
+  return (
+    <LangProvider>
+      <ThemeProvider>
+        <Bench />
+      </ThemeProvider>
+    </LangProvider>
+  );
+}
+
+function Bench() {
+  const { t, tr } = useI18n();
   const [tab, setTab] = useState<NavTab>("live");
   const [notice, setNotice] = useState<string | null>(null);
   const [simulating, setSimulating] = useState(false);
@@ -26,7 +34,9 @@ export function SolPulseApp() {
   const profiles = useBench((state) => state.profiles);
   const trades = useBench((state) => state.trades);
   const events = useBench((state) => state.events);
-  const wallet = usePhantom();
+  const wallet = useWallet((state) => state.address);
+  const openPicker = useWallet((state) => state.openPicker);
+  useWalletDiscovery();
 
   useEffect(() => {
     void useBench.persist.rehydrate();
@@ -54,33 +64,30 @@ export function SolPulseApp() {
       if (window.localStorage.getItem("solpulse-notify") !== "on") return;
       if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
       try {
-        new Notification(`${newest.symbol} entered`, { body: newest.reason });
+        new Notification(fill(t.entered, { symbol: newest.symbol }), { body: tr(newest.reason) });
       } catch {
         /* the browser refused the notice */
       }
     });
-  }, []);
+  }, [t, tr]);
 
   useEffect(() => {
-    document.title = TITLES[tab];
-  }, [tab]);
+    document.title = `SolPulse · ${t[TITLES[tab]]}`;
+  }, [tab, t]);
 
   const tokensByMint = useMemo(() => new Map(tokens.map((token) => [token.mint, token])), [tokens]);
   const openShadowCount = trades.filter((trade) => trade.status === "OPEN").length;
 
   return (
-    <LangProvider>
-    <ThemeProvider>
     <div className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink md:flex-row">
       <SideRail
         activeTab={tab}
         onSelectTab={setTab}
         pairCount={tokens.length}
         openShadowCount={openShadowCount}
-        wallet={wallet.address}
-        walletMissing={wallet.missing}
-        onConnect={() => void wallet.connect()}
-        onDisconnect={() => void wallet.disconnect()}
+        wallet={wallet}
+        onConnect={openPicker}
+        onDisconnect={() => void disconnectWallet()}
       />
       <main className="relative z-10 min-h-0 min-w-0 flex-1 overflow-y-auto">
         {tab === "live" ? (
@@ -90,12 +97,11 @@ export function SolPulseApp() {
             profiles={profiles}
             simulating={simulating}
             simNotice={notice}
-            wallet={wallet.address}
-            canConnect={!wallet.missing}
-            onConnect={() => void wallet.connect()}
+            wallet={wallet}
+            onConnect={openPicker}
             onSnipe={(mint) => {
-              if (!wallet.address) return;
-              setNotice(useBench.getState().snipe(mint, wallet.address));
+              if (!wallet) return;
+              setNotice(useBench.getState().snipe(mint, wallet));
             }}
             onSimulate={() => {
               setSimulating(true);
@@ -112,14 +118,14 @@ export function SolPulseApp() {
         ) : null}
       </main>
       <CopiedToast />
+      <WalletPicker />
       <BackToTop />
     </div>
-    </ThemeProvider>
-    </LangProvider>
   );
 }
 
 function BackToTop() {
+  const { t } = useI18n();
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -139,7 +145,7 @@ function BackToTop() {
     <button
       type="button"
       className="back-top"
-      aria-label="Back to top"
+      aria-label={t.backToTop}
       onClick={() => {
         const sheet = document.querySelector<HTMLElement>(".sheet.tape");
         const main = document.querySelector<HTMLElement>("main");

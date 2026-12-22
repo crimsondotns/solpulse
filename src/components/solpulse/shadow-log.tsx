@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, List } from "lucide-react";
 import type { LiveTokenSnapshot, ShadowTrade } from "@/lib/solpulse/types";
 import { combinedPnl, realizedPnl, unrealizedPnl } from "@/lib/solpulse/engine";
 import { deltaTone, formatPct, formatPrice, formatSol, formatTime, shortMint, toneClass } from "@/lib/solpulse/format";
+import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { ConfirmDialog, CopyMintButton, TokenAvatar, TokenLinks } from "./primitives";
 import { Sheet } from "./sheet";
 
@@ -15,6 +16,7 @@ interface ShadowLogProps {
 }
 
 export function ShadowLog({ trades, tokensByMint, onCloseTrade }: ShadowLogProps) {
+  const { t, tr } = useI18n();
   const [filter, setFilter] = useState<Filter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
@@ -38,18 +40,18 @@ export function ShadowLog({ trades, tokensByMint, onCloseTrade }: ShadowLogProps
     <div className="space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-xl">
-          <h1 className="text-balance text-2xl font-medium">Paper log</h1>
+          <h1 className="text-balance text-2xl font-medium">{t.paperLog}</h1>
           <p className="mt-2 max-w-prose text-pretty text-base leading-6 text-mute">
-            {trades.length} paper trades. Realized {formatSol(realized, true)}. Moonbags still open are {formatSol(moonbags, true)}.
-            {winRate === null ? " Nothing has closed yet." : ` ${winRate.toFixed(0)} percent of closed trades finished ahead.`}
+            {fill(t.logSummary, { count: trades.length, realized: formatSol(realized, true), moonbags: formatSol(moonbags, true) })}{" "}
+            {winRate === null ? t.logNoneClosed : fill(t.logWinRate, { pct: winRate.toFixed(0) })}
           </p>
         </div>
-        <div className="flex w-fit gap-2" role="tablist" aria-label="Filter trades">
+        <div className="flex w-fit gap-2" role="tablist" aria-label={t.filterTrades}>
           {(
             [
-              ["all", "All"],
-              ["open", "Open"],
-              ["closed", "Closed"],
+              ["all", t.all],
+              ["open", t.open],
+              ["closed", t.closed],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -69,7 +71,7 @@ export function ShadowLog({ trades, tokensByMint, onCloseTrade }: ShadowLogProps
         <div className="flex flex-col items-center px-6 py-16 text-center">
           <List className="size-5 text-mute" strokeWidth={1.5} />
           <p className="mt-4 max-w-sm text-base text-pretty text-mute">
-            No paper trades yet. Wait for a rule to cross, or run Test signal from Pairs.
+            {t.logEmpty}
           </p>
         </div>
       ) : (
@@ -77,13 +79,13 @@ export function ShadowLog({ trades, tokensByMint, onCloseTrade }: ShadowLogProps
           <table>
             <thead>
               <tr>
-                <th>Pair</th>
-                <th>Rule</th>
-                <th>Entry</th>
-                <th>Size</th>
-                <th>Slip</th>
-                <th>State</th>
-                <th className="text-right">Combined</th>
+                <th>{t.pair}</th>
+                <th>{t.rule}</th>
+                <th>{t.entry}</th>
+                <th>{t.size}</th>
+                <th>{t.slip}</th>
+                <th>{t.state}</th>
+                <th className="text-right">{t.combined}</th>
               </tr>
             </thead>
             <tbody>
@@ -101,15 +103,15 @@ export function ShadowLog({ trades, tokensByMint, onCloseTrade }: ShadowLogProps
                           <span className="min-w-0">
                             <span className="block truncate" title={trade.symbol}>{trade.symbol}</span>
                             {trade.source === "snipe" ? (
-                              <span className="mt-0.5 block font-normal text-mute">Snipe</span>
+                              <span className="mt-0.5 block font-normal text-mute">{t.snipe}</span>
                             ) : trade.isSimulated ? (
-                              <span className="mt-0.5 block font-normal text-mute">Test</span>
+                              <span className="mt-0.5 block font-normal text-mute">{t.test}</span>
                             ) : null}
                           </span>
                         </button>
                       </td>
                       <td>
-                        <p className="max-w-[14rem] truncate text-sm" title={trade.profileName}>{trade.profileName}</p>
+                        <p className="max-w-[14rem] truncate text-sm" title={tr(trade.profileName)}>{tr(trade.profileName)}</p>
                         <p className="mt-0.5 flex items-center gap-2 text-mute">
                           <span className="tabular-nums">{shortMint(trade.mint)}</span>
                           <CopyMintButton mint={trade.mint} />
@@ -158,11 +160,12 @@ export function ShadowLog({ trades, tokensByMint, onCloseTrade }: ShadowLogProps
 }
 
 function TradeStatus({ trade }: { trade: ShadowTrade }) {
+  const { t } = useI18n();
   if (trade.status === "OPEN" && trade.costRecovered) {
-    return <span>{Math.round(trade.remainingRatio * 100)}% moonbag</span>;
+    return <span>{fill(t.moonbagShare, { pct: Math.round(trade.remainingRatio * 100) })}</span>;
   }
-  if (trade.status === "OPEN") return <span>Open</span>;
-  return <span className="text-mute">Closed</span>;
+  if (trade.status === "OPEN") return <span>{t.open}</span>;
+  return <span className="text-mute">{t.closed}</span>;
 }
 
 function Detail({
@@ -176,6 +179,7 @@ function Detail({
   closing: boolean;
   onClose: () => void;
 }) {
+  const { t, tr } = useI18n();
   const bag = unrealizedPnl(trade, mark);
   const recoverFill = trade.fills.find((fill) => fill.kind === "recover");
   const [confirmClose, setConfirmClose] = useState(false);
@@ -184,47 +188,48 @@ function Detail({
       {trade.costRecovered ? (
         <>
           <p>
-            <span className="font-medium">Cost recovery, {Math.round((1 - trade.remainingRatio) * 100)}% sold</span>
+            <span className="font-medium">{fill(t.costRecovery, { pct: Math.round((1 - trade.remainingRatio) * 100) })}</span>
             <span className="mt-1 block text-mute">
-              Recovered {trade.realizedSol.toFixed(4)} SOL
-              {recoverFill ? ` at ${formatPrice(recoverFill.priceUsd)}` : ""}
+              {recoverFill
+                ? fill(t.recoveredAt, { sol: trade.realizedSol.toFixed(4), price: formatPrice(recoverFill.priceUsd) })
+                : fill(t.recovered, { sol: trade.realizedSol.toFixed(4) })}
             </span>
           </p>
           <p>
             <span className="font-medium">
-              Moonbag, {Math.round(trade.remainingRatio * 100)}% {trade.status === "OPEN" ? "still open" : "closed"}
+              {fill(trade.status === "OPEN" ? t.moonbagOpen : t.moonbagClosed, { pct: Math.round(trade.remainingRatio * 100) })}
             </span>
             <span className={`mt-1 block tabular-nums ${toneClass(deltaTone(bag))}`}>
-              Mark {formatPrice(mark)}, {formatSol(bag, true)}
+              {fill(t.markPnl, { price: formatPrice(mark), pnl: formatSol(bag, true) })}
             </span>
           </p>
         </>
       ) : (
         <p>
-          <span className="font-medium">Position</span>
+          <span className="font-medium">{t.position}</span>
           <span className="mt-1 block text-mute">
-            Mark {formatPrice(mark)}. Trigger {formatPct(trade.triggerChange1mPct, 1)}
-            {trade.closeReason ? `. ${trade.closeReason}` : ""}
+            {fill(t.markTrigger, { price: formatPrice(mark), pct: formatPct(trade.triggerChange1mPct, 1) })}
+            {trade.closeReason ? ` · ${tr(trade.closeReason)}` : ""}
           </span>
         </p>
       )}
       {trade.horizonMarks.length > 0 ? (
         <p className="text-xs text-mute tabular-nums">
-          {trade.horizonMarks.map((item) => `+${item.horizonSec / 60}m ${formatPct(item.changePct, 1)}`).join(", ")}
+          {trade.horizonMarks.map((item) => fill(t.horizon, { min: item.horizonSec / 60, pct: formatPct(item.changePct, 1) })).join(", ")}
         </p>
       ) : (
-        <p className="text-xs text-mute">Marks print at 1 minute, 5 minutes, and 15 minutes after entry.</p>
+        <p className="text-xs text-mute">{t.horizonNote}</p>
       )}
       {trade.status === "OPEN" ? (
         <>
           <button type="button" disabled={closing} onClick={() => setConfirmClose(true)} className="btn-line disabled:opacity-50">
-            {closing ? "Closing" : "Close paper trade"}
+            {closing ? t.closing : t.closePaper}
           </button>
           <ConfirmDialog
             open={confirmClose}
-            title={`Close ${trade.symbol}?`}
-            body="The paper fill is locked at the current mark. This cannot be undone."
-            confirmLabel="Close trade"
+            title={fill(t.closeTitle, { symbol: trade.symbol })}
+            body={t.closeBody}
+            confirmLabel={t.closeTrade}
             onCancel={() => setConfirmClose(false)}
             onConfirm={() => {
               setConfirmClose(false);

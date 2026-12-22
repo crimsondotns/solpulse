@@ -1,64 +1,67 @@
+import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { CONFIG, feedHealth, useBench } from "@/lib/solpulse/store";
 
 export function ConnectionsView() {
+  const { t, tr } = useI18n();
   const paused = useBench((state) => state.paused);
   const lastTickTs = useBench((state) => state.lastTickTs);
   const feedLive = useBench((state) => state.feedLive);
   const feedError = useBench((state) => state.feedError);
   const health = feedHealth({ paused, lastTickTs, feedLive, feedError });
   const config = CONFIG;
+  const healthNote = tr(health.message ?? "");
 
   const cards = [
     {
-      title: "DEX Screener feed",
-      body: "Solana pairs ranked by the 6-hour trending score, with at least $100k of liquidity and a pool at least 72 hours old.",
-      status: feedLive ? "Live" : feedError ? "Down" : "Connecting",
+      title: t.feedDex,
+      body: t.feedDexBody,
+      status: feedLive ? t.statusLive : feedError ? t.statusDown : t.statusConnecting,
       tone: feedError ? ("warn" as const) : ("ink" as const),
-      meta: health.message ?? "",
+      meta: healthNote,
     },
     {
       title: "GeckoTerminal",
-      body: "On-trigger unique-buyer check, used to reject wash-trade shaped flow.",
-      status: "Not connected",
+      body: t.feedGeckoBody,
+      status: t.statusNotConnected,
       tone: "chip" as const,
-      meta: config.integrations.geckoterminal.cost,
+      meta: tr(config.integrations.geckoterminal.cost),
     },
     {
-      title: "Jupiter quote",
-      body: "Buy and sell quotes so the paper fill includes slippage, not a mid price.",
-      status: "Modeled",
+      title: t.feedJupiter,
+      body: t.feedJupiterBody,
+      status: t.statusModeled,
       tone: "line" as const,
-      meta: `Latency +${config.latencyPenaltyBps} bps · ${config.integrations.jupiterQuote.cost}`,
+      meta: `${fill(t.latency, { bps: config.latencyPenaltyBps })} · ${tr(config.integrations.jupiterQuote.cost)}`,
     },
     {
       title: "Solana RPC websocket",
-      body: "Optional free-tier account updates. This bench does not open a socket.",
-      status: "Not set",
+      body: t.feedRpcBody,
+      status: t.statusNotSet,
       tone: "chip" as const,
       meta: "SOLANA_RPC_WS_URL",
     },
     {
-      title: "Telegram alerts",
-      body: "Would mirror shadow entries outside the app. No bot token is stored here.",
-      status: "Not set",
+      title: t.feedTelegram,
+      body: t.feedTelegramBody,
+      status: t.statusNotSet,
       tone: "warn" as const,
       meta: "TELEGRAM_BOT_TOKEN · TELEGRAM_CHAT_ID",
     },
     {
-      title: "Shadow portfolio",
-      body: "Paper-only engine. No private key, no signature, no swap.",
-      status: "Shadow",
+      title: t.feedShadow,
+      body: t.feedShadowBody,
+      status: t.statusShadow,
       tone: "ink" as const,
-      meta: `Universe refresh ${Math.round(config.universeRefreshMs / 60000)}m · ${health.message ?? ""}`,
+      meta: `${fill(t.universeRefresh, { min: Math.round(config.universeRefreshMs / 60000) })} · ${healthNote}`,
     },
   ];
 
   return (
     <div className="space-y-8">
       <div className="max-w-xl">
-        <h1 className="text-balance text-2xl font-medium">Feeds</h1>
+        <h1 className="text-balance text-2xl font-medium">{t.feeds}</h1>
         <p className="mt-2 max-w-prose text-pretty text-base leading-6 text-mute">
-          A paper bench. Prices come from DEX Screener. Nothing here signs or sends a trade.
+          {t.feedsIntro}
         </p>
       </div>
       <ul className="plate">

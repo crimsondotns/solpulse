@@ -40,18 +40,24 @@ export function formatSol(n: number | null | undefined, signed = false): string 
   return `${sign}${n.toFixed(4)} SOL`;
 }
 
-export function formatAge(days: number | null | undefined): string {
+const AGE_UNITS = {
+  en: { y: "y", mo: "mo", d: "d", h: "h", m: "m" },
+  th: { y: " ปี", mo: " ด.", d: " วัน", h: " ชม.", m: " นาที" },
+};
+
+export function formatAge(days: number | null | undefined, lang: "en" | "th" = "en"): string {
   if (days === null || days === undefined || !Number.isFinite(days) || days < 0) return "—";
+  const unit = AGE_UNITS[lang];
   const minutes = Math.floor(days * 24 * 60);
   const years = Math.floor(minutes / (365 * 24 * 60));
   const months = Math.floor((minutes - years * 365 * 24 * 60) / (30 * 24 * 60));
   const dayCount = Math.floor(minutes / (24 * 60));
   const hours = Math.floor(minutes / 60);
-  if (years > 0) return months > 0 ? `${years}y ${months}mo` : `${years}y`;
-  if (dayCount >= 30) return `${Math.floor(dayCount / 30)}mo`;
-  if (dayCount >= 1) return `${dayCount}d`;
-  if (hours >= 1) return `${hours}h`;
-  return `${minutes}m`;
+  if (years > 0) return months > 0 ? `${years}${unit.y} ${months}${unit.mo}` : `${years}${unit.y}`;
+  if (dayCount >= 30) return `${Math.floor(dayCount / 30)}${unit.mo}`;
+  if (dayCount >= 1) return `${dayCount}${unit.d}`;
+  if (hours >= 1) return `${hours}${unit.h}`;
+  return `${minutes}${unit.m}`;
 }
 
 export function shortMint(mint: string): string {

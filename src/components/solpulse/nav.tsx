@@ -1,21 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Activity, Check, ChevronDown, PanelLeft, Rss, ScrollText, Settings, Wallet } from "lucide-react";
-import { shortAddress } from "@/lib/solpulse/phantom";
 import { askAgent } from "@/lib/solpulse/agent";
 import { swapSolForMint } from "@/lib/solpulse/swap";
-import { usePhantom } from "@/lib/solpulse/use-phantom";
+import { useWallet } from "@/lib/solpulse/wallet";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { useTheme } from "@/lib/solpulse/theme";
 import { useBench } from "@/lib/solpulse/store";
+import { ConfirmDialog } from "./primitives";
+import { WalletMenu } from "./wallet-menu";
 import type { ClientProfile } from "@/lib/solpulse/types";
 
 export type NavTab = "live" | "shadow" | "connections";
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Activity }[] = [
-  { id: "live", label: "Pairs", icon: Activity },
-  { id: "shadow", label: "Paper log", icon: ScrollText },
-  { id: "connections", label: "Feeds", icon: Rss },
+const NAV_ITEMS: { id: NavTab; label: "pairs" | "paperLog" | "feeds"; icon: typeof Activity }[] = [
+  { id: "live", label: "pairs", icon: Activity },
+  { id: "shadow", label: "paperLog", icon: ScrollText },
+  { id: "connections", label: "feeds", icon: Rss },
 ];
 
 interface RailProps {
@@ -24,7 +25,6 @@ interface RailProps {
   pairCount: number;
   openShadowCount: number;
   wallet: string | null;
-  walletMissing: boolean;
   onConnect: () => void;
   onDisconnect: () => void;
 }
@@ -35,13 +35,14 @@ export function SideRail({
   pairCount,
   openShadowCount,
   wallet,
-  walletMissing,
   onConnect,
   onDisconnect,
 }: RailProps) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const walletName = useWallet((state) => state.active?.name) ?? "";
 
   useEffect(() => {
     setCollapsed(window.localStorage.getItem("solpulse-rail") === "collapsed");
@@ -72,7 +73,7 @@ export function SideRail({
         </button>
       </div>
 
-      <nav className="flex gap-1 overflow-x-auto md:flex-col" aria-label="Sections">
+      <nav className="flex gap-1 overflow-x-auto md:flex-col" aria-label={t.sections}>
         {NAV_ITEMS.map((item) => {
           const active = activeTab === item.id;
           const count =
@@ -82,7 +83,7 @@ export function SideRail({
             <button
               key={item.id}
               type="button"
-              title={t[item.id === "live" ? "pairs" : item.id === "shadow" ? "paperLog" : "feeds"]}
+              title={t[item.label]}
               onClick={() => onSelectTab(item.id)}
               className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm md:w-full ${
                 collapsed ? "md:justify-center md:px-2" : "justify-between"
@@ -90,7 +91,7 @@ export function SideRail({
             >
               <span className="flex items-center gap-3">
                 <Icon className="size-5 shrink-0" strokeWidth={1.5} />
-                <span className={collapsed ? "md:sr-only" : ""}>{t[item.id === "live" ? "pairs" : item.id === "shadow" ? "paperLog" : "feeds"]}</span>
+                <span className={collapsed ? "md:sr-only" : ""}>{t[item.label]}</span>
               </span>
               {count !== null && count > 0 ? <span className={`num text-xs text-mute ${collapsed ? "md:sr-only" : ""}`}>{count}</span> : null}
             </button>
@@ -111,20 +112,11 @@ export function SideRail({
           <span className={collapsed ? "md:sr-only" : ""}>{t.settings}</span>
         </button>
         {wallet ? (
-          <div className={`flex items-center gap-2 px-3 ${collapsed ? "md:justify-center md:px-0" : "justify-between"}`}>
-            <span className="inline-flex items-center gap-2 text-sm tabular-nums" title={wallet}>
-              <Wallet className="size-5 shrink-0" strokeWidth={1.5} />
-              <span className={collapsed ? "md:sr-only" : ""}>{shortAddress(wallet)}</span>
-            </span>
-            <button type="button" onClick={onDisconnect} className={`text-sm text-mute hover:text-ink ${collapsed ? "md:sr-only" : ""}`}>
-              {t.disconnect}
-            </button>
-          </div>
+          <WalletMenu collapsed={collapsed} onDisconnect={() => setConfirmDisconnect(true)} />
         ) : (
           <button
             type="button"
             onClick={onConnect}
-            disabled={walletMissing}
             className={`btn-line ${collapsed ? "icon-only" : "w-full"}`}
             title={t.connect}
           >
@@ -133,19 +125,35 @@ export function SideRail({
           </button>
         )}
       </div>
+      {confirmDisconnect && wallet
+        ? createPortal(
+            <ConfirmDialog
+              open
+              title={`${t.disconnect} ${walletName}?`}
+              body={t.disconnectNote}
+              confirmLabel={t.disconnect}
+              onCancel={() => setConfirmDisconnect(false)}
+              onConfirm={() => {
+                setConfirmDisconnect(false);
+                onDisconnect();
+              }}
+            />,
+            document.body,
+          )
+        : null}
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </aside>
   );
 }
 
 function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { lang, setLang, t } = useI18n();
+  const { lang, setLang, t, tr } = useI18n();
   const { theme, setTheme } = useTheme();
   const profiles = useBench((state) => state.profiles);
   const liveSwap = useBench((state) => state.liveSwap);
-  const wallet = usePhantom();
+  const walletAddress = useWallet((state) => state.address);
   const [order, setOrder] = useState("");
-  const [orderNote, setOrderNote] = useState("");
+  const [orderNote, setOrderNote] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
   const [tab, setTab] = useState<SettingsTab>("appearance");
   const [agentId, setAgentId] = useState<string | null>(null);
@@ -156,7 +164,7 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
   const [openMax, setOpenMax] = useState("");
   const [revoked, setRevoked] = useState(true);
   const [notify, setNotify] = useState(false);
-  const [notifyNote, setNotifyNote] = useState("Off");
+  const [notifyNote, setNotifyNote] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -197,7 +205,7 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
     if (!agent) return;
     const text = order.trim();
     if (!text) {
-      setOrderNote(t.orderEmpty);
+      setOrderNote(["Write an order first."]);
       return;
     }
     const saved: ClientProfile = {
@@ -212,11 +220,11 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
     useBench.getState().saveProfile(saved, agent.id);
     const tokens = useBench.getState().tokens.filter((token) => token.priceUsd > 0);
     if (tokens.length === 0) {
-      setOrderNote(t.orderNoTape);
+      setOrderNote(["The tape is empty."]);
       return;
     }
     setRunning(true);
-    setOrderNote(t.orderAsking);
+    setOrderNote(["Asking your wallet…"]);
     void askAgent({
       data: {
         order: text,
@@ -230,23 +238,23 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
     })
       .then(async (pick) => {
         if (!liveSwap) {
-          setOrderNote(`${pick.symbol}. ${pick.reason} ${useBench.getState().snipe(pick.mint, wallet.address ?? "paper")}`);
+          setOrderNote([`${pick.symbol}.`, pick.reason, useBench.getState().snipe(pick.mint, walletAddress ?? "paper")]);
           return;
         }
-        if (!wallet.address) {
-          setOrderNote(t.orderNeedWallet);
+        if (!walletAddress) {
+          setOrderNote(["Connect a wallet first."]);
           return;
         }
-        setOrderNote(`${t.orderAsking} ${pick.symbol}`);
+        setOrderNote(["Asking your wallet…", pick.symbol]);
         const signature = await swapSolForMint({
-          owner: wallet.address,
+          owner: walletAddress,
           mint: pick.mint,
           sol: saved.tradeSizeSol,
           slippagePct: saved.maxSlippagePct,
         });
-        setOrderNote(`${pick.symbol}. ${pick.reason} ${signature.slice(0, 8)}…`);
+        setOrderNote([`${pick.symbol}.`, pick.reason, `${signature.slice(0, 8)}…`]);
       })
-      .catch((error: unknown) => setOrderNote(error instanceof Error ? error.message : t.orderFailed))
+      .catch((error: unknown) => setOrderNote([error instanceof Error ? error.message : "Swap failed."]))
       .finally(() => setRunning(false));
   };
 
@@ -339,7 +347,7 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
                     rows={3}
                   />
                 </label>
-                {orderNote ? <p className="note">{orderNote}</p> : <p className="note">{t.agentBy}</p>}
+                {orderNote.length > 0 ? <p className="note">{orderNote.map(tr).join(" ")}</p> : <p className="note">{t.agentBy}</p>}
                 <div className="settings-row">
                   <span>{t.liveSwap}</span>
                   <button
