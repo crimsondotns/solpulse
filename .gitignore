@@ -8,3 +8,5 @@ data/
 *.db-shm
 .env
 .DS_Store
+
+.impeccable/
