@@ -12,6 +12,7 @@ pnpm start                # paper-trading bot + API on http://localhost:3456
 pnpm dev                  # web app on http://localhost:8080 (separate terminal)
 ```
 
+Open the app at **http://localhost:8080**. Opening port 3456 in a browser redirects there (change the target with `WEB_APP_URL`), so `pnpm dev` must be running.
 Check the bot at **http://localhost:3456/api/health**. Use `pnpm dev:bot` to restart it on code changes.
 The web app does not read from the bot yet; it still runs its own in-browser simulation.
 

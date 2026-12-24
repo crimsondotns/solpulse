@@ -1,10 +1,6 @@
 import cors from "@fastify/cors";
-import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { AppConfig } from "../config.js";
 import type { SniperDatabase } from "../db/database.js";
 import type { DataFeed } from "../feeds/types.js";
@@ -19,8 +15,6 @@ import {
 } from "../types.js";
 import type { UniverseManager } from "../universe/universe.js";
 import type { RollingWindowEngine } from "../window/rolling-window.js";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export interface ServerDeps {
   config: AppConfig;
@@ -349,26 +343,15 @@ export async function createServer(deps: ServerDeps, sseHub: SseHub): Promise<Fa
     });
   });
 
-  // ---- Serve Built Frontend (web/dist) ----
+  // ---- Send browsers to the web app; this server only hosts the API ----
 
-  const webDist = path.resolve(__dirname, "../../web/dist");
-  if (fs.existsSync(webDist)) {
-    await app.register(fastifyStatic, {
-      root: webDist,
-      prefix: "/",
-    });
-
-    app.setNotFoundHandler((req, reply) => {
-      if (req.url.startsWith("/api/")) {
-        return reply.code(404).send({ error: "API route not found" });
-      }
-      return reply.sendFile("index.html");
-    });
-  } else {
-    app.get("/", async () => ({
-      message: "Solana Sniper Shadow Mode API is running. Run 'npm run build' to build the web UI.",
-    }));
-  }
+  app.setNotFoundHandler((req, reply) => {
+    const isApi = req.url === "/api" || req.url.startsWith("/api/");
+    if (isApi || (req.method !== "GET" && req.method !== "HEAD")) {
+      return reply.code(404).send({ error: "API route not found" });
+    }
+    return reply.header("cache-control", "no-store").redirect(deps.config.webAppUrl, 302);
+  });
 
   return app;
 }

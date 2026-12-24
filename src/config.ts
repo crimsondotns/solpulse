@@ -19,6 +19,7 @@ function envBool(key: string, fallback: boolean): boolean {
 export interface AppConfig {
   port: number;
   host: string;
+  webAppUrl: string;
   dbPath: string;
   pollIntervalMs: number;
   universeRefreshMs: number;
@@ -36,6 +37,7 @@ export function loadConfig(): AppConfig {
   return {
     port: envInt("PORT", 3456),
     host: process.env.HOST || "127.0.0.1",
+    webAppUrl: (process.env.WEB_APP_URL || "").trim() || "http://localhost:8080",
     dbPath: path.resolve(process.cwd(), process.env.DB_PATH || "./data/sniper.db"),
     pollIntervalMs: Math.max(1000, envInt("POLL_INTERVAL_MS", 3000)),
     universeRefreshMs: Math.max(60_000, envInt("UNIVERSE_REFRESH_MS", 600_000)),
