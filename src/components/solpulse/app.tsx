@@ -8,11 +8,12 @@ import { ThemeProvider } from "@/lib/solpulse/theme";
 import { SideRail, type NavTab } from "./nav";
 import { LiveFeed } from "./live-feed";
 import { ShadowLog } from "./shadow-log";
+import { OfficeView } from "./office-view";
 import { ConnectionsView } from "./connections";
 import { CopiedToast } from "./primitives";
 import { WalletPicker } from "./wallet-picker";
 
-const TITLES = { live: "pairs", shadow: "paperLog", connections: "feeds" } as const;
+const TITLES = { live: "pairs", office: "office", shadow: "paperLog", connections: "feeds" } as const;
 
 export function SolPulseApp() {
   return (
@@ -110,7 +111,8 @@ function Bench() {
             }}
           />
         ) : null}
-        {tab !== "live" ? (
+        {tab === "office" ? <OfficeView /> : null}
+        {tab === "shadow" || tab === "connections" ? (
           <div className="px-4 py-6 md:px-8">
             {tab === "shadow" ? <ShadowLog trades={trades} tokensByMint={tokensByMint} onCloseTrade={(id) => useBench.getState().closeTrade(id)} /> : null}
             {tab === "connections" ? <ConnectionsView /> : null}

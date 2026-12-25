@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Activity, Check, ChevronDown, PanelLeft, Rss, ScrollText, Settings, Wallet } from "lucide-react";
+import { Activity, Cat, Check, ChevronDown, PanelLeft, Rss, ScrollText, Settings, Wallet } from "lucide-react";
 import { askAgent } from "@/lib/solpulse/agent";
 import { swapSolForMint } from "@/lib/solpulse/swap";
 import { useWallet } from "@/lib/solpulse/wallet";
@@ -11,10 +11,11 @@ import { ConfirmDialog } from "./primitives";
 import { WalletMenu } from "./wallet-menu";
 import type { ClientProfile } from "@/lib/solpulse/types";
 
-export type NavTab = "live" | "shadow" | "connections";
+export type NavTab = "live" | "office" | "shadow" | "connections";
 
-const NAV_ITEMS: { id: NavTab; label: "pairs" | "paperLog" | "feeds"; icon: typeof Activity }[] = [
+const NAV_ITEMS: { id: NavTab; label: "pairs" | "office" | "paperLog" | "feeds"; icon: typeof Activity }[] = [
   { id: "live", label: "pairs", icon: Activity },
+  { id: "office", label: "office", icon: Cat },
   { id: "shadow", label: "paperLog", icon: ScrollText },
   { id: "connections", label: "feeds", icon: Rss },
 ];
