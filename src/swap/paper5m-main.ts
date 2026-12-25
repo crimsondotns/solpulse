@@ -1,4 +1,4 @@
-// pnpm paper: trades the 5-minute rule on paper from what `pnpm flow` records.
+// pnpm paper: trades the 5-minute rules on paper from what `pnpm flow` records.
 // The app's office page draws it; this process only answers /data.
 import { createServer } from "node:http";
 import path from "node:path";
@@ -10,20 +10,23 @@ import { SolanaRpcClient } from "../sources/solana-rpc.js";
 import { LiveMarket } from "./market.js";
 import {
   BAR_SEC,
+  DROP_BARS,
   MIN_BARS,
   PaperStore,
   PaperTrader,
   chart,
   ofAge,
   read,
+  scores,
   socialsOf,
-  stats,
   type Chart,
   type PaperSnapshot,
   type Profile,
   type Reading,
   type Sample,
 } from "./paper5m.js";
+import { splitCoin } from "../lib/solpulse/chains.js";
+import { LiveQuoter } from "./quoter.js";
 import type { Candle } from "./strategy.js";
 import { withWarmup } from "./warmup.js";
 
@@ -45,14 +48,14 @@ const market = new LiveMarket(
   config.jupiterQuoteUrl,
   config.jupiterApiKey,
 );
-const trader = new PaperTrader(market, store);
+const trader = new PaperTrader(new LiveQuoter(market), store);
 const seconds = () => Math.floor(Date.now() / 1000);
 
 const lastSnapshot = () =>
   (flow.prepare("SELECT MAX(t) t FROM polls WHERE got > 0").get() as { t: number | null }).t ?? 0;
 
 const history = flow.prepare(
-  "SELECT t, usdPrice, liquidity, buyVolume, sellVolume FROM snaps WHERE mint = ? AND t >= ? AND t < ? ORDER BY t",
+  "SELECT t, usdPrice, liquidity, buyVolume, sellVolume, numBuys, numSells, volume24h FROM snaps WHERE mint = ? AND t >= ? AND t < ? ORDER BY t",
 );
 /** Past candles per coin, fetched again after a restart. flow.db stays as recorded. */
 const candles = new Map<string, Candle[]>();
@@ -63,13 +66,27 @@ const series = (mint: string, barEnd: number) =>
     barEnd,
   );
 
+const knownPools = new Map<string, string>();
 function readAll(barEnd: number): Reading[] {
   const coins = flow
-    .prepare("SELECT mint, symbol, source FROM coins WHERE source != 'reference'")
-    .all() as { mint: string; symbol: string; source: string }[];
+    .prepare(
+      "SELECT mint, symbol, source, kind, json_extract(info, '$.pool') pool FROM coins WHERE source = 'picked' OR (source != 'reference' AND kind IS NOT 'other')",
+    )
+    .all() as {
+    mint: string;
+    symbol: string;
+    source: string;
+    kind: string | null;
+    pool: string | null;
+  }[];
   return coins.map((c) => {
+    if (c.pool) knownPools.set(c.mint, c.pool);
     const { samples, warmBars } = series(c.mint, barEnd);
-    const reading = { ...read(c.mint, c.symbol, c.source, samples, barEnd), warm: warmBars };
+    const reading = {
+      ...read(c.mint, c.symbol, c.source, samples, barEnd),
+      warm: warmBars,
+      unsure: c.source !== "picked" && c.kind !== "meme",
+    };
     return ofAge(reading, bornAt(c.mint), barEnd);
   });
 }
@@ -124,6 +141,9 @@ function profileOf(mint: string): Profile {
   };
 }
 
+/** Of the coins the drop rule may buy, the ones that have fallen most come first. */
+const byFall = (a: Reading, b: Reading) => (a.change4hPct ?? 0) - (b.change4hPct ?? 0);
+
 /** Held coins first, then the ones closest to a signal. */
 function closest(all: Reading[], barEnd: number): Chart[] {
   const held = new Set(
@@ -132,10 +152,11 @@ function closest(all: Reading[], barEnd: number): Chart[] {
       .filter((t) => t.status === "open")
       .map((t) => t.mint),
   );
-  const rank = (r: Reading) => (held.has(r.mint) ? 0 : r.signal ? 1 : r.up ? 2 : 3);
+  const rank = (r: Reading) =>
+    held.has(r.mint) ? 0 : r.dropSignal || r.signal ? 1 : r.dropPool ? 2 : 3;
   return all
     .filter((r) => r.bars > 1)
-    .sort((a, b) => rank(a) - rank(b) || (a.rsi ?? 101) - (b.rsi ?? 101) || b.bars - a.bars)
+    .sort((a, b) => rank(a) - rank(b) || byFall(a, b) || b.bars - a.bars)
     .slice(0, 5)
     .map((r) => chart(r, series(r.mint, barEnd).samples, barEnd));
 }
@@ -149,16 +170,19 @@ async function warmUp(): Promise<never> {
   for (;;) {
     try {
       const due = readings
-        .filter(
-          (r) => r.bars < MIN_BARS && seconds() - (tried.get(r.mint) ?? 0) > WARMUP_RETRY_SEC,
-        )
+        .filter((r) => r.bars < MIN_BARS && seconds() - (tried.get(r.mint) ?? 0) > WARMUP_RETRY_SEC)
         .sort((a, b) => Number(b.source === "picked") - Number(a.source === "picked"));
       if (due.length) {
-        const pools = await market.pools(due.map((r) => r.mint));
+        const lost = due.filter(
+          (r) => !knownPools.has(r.mint) && splitCoin(r.mint).chain === "solana",
+        );
+        if (lost.length)
+          for (const [mint, info] of await market.pools(lost.map((r) => r.mint)))
+            knownPools.set(mint, info.pool);
         for (const r of due) {
           tried.set(r.mint, seconds());
-          const pool = pools.get(r.mint);
-          const list = pool ? await market.candles5m(r.mint, pool.pool) : null;
+          const pool = knownPools.get(r.mint);
+          const list = pool ? await market.candles5m(r.mint, pool) : null;
           if (list) candles.set(r.mint, list);
         }
         console.log(`[paper] past candles for ${candles.size} of ${readings.length} coins`);
@@ -179,13 +203,16 @@ await new Promise<void>((resolve) => {
       now: seconds(),
       lastSnapshot: lastSnapshot(),
       barAt,
-      minBars: MIN_BARS,
+      minBars: DROP_BARS + 1,
       coins: readings.length,
-      ready: readings.filter((r) => r.bars >= MIN_BARS).length,
+      ready: readings.filter((r) => r.bars > DROP_BARS).length,
       longest: Math.max(0, ...readings.map((r) => r.bars)),
-      up: readings.filter((r) => r.up).sort((a, b) => a.rsi! - b.rsi!),
+      near: readings
+        .filter((r) => r.dropPool)
+        .sort(byFall)
+        .slice(0, 5),
       charts: charts.map((c) => ({ ...c, profile: profileOf(c.mint) })),
-      stats: { RULE: stats(trades, "RULE"), RANDOM: stats(trades, "RANDOM") },
+      ...scores(trades),
       trades,
     };
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(snapshot));

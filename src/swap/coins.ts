@@ -42,4 +42,12 @@ export const NOT_MEME = new Set([
   "PUMP",
   "SOL",
   "USDC",
+  // Stock tokens and chain coins on the EVM lists that CoinGecko does not have.
+  "ANTHROPICx1L",
+  "OPENAIx1L",
+  "MVON",
+  "TeslaSI",
+  "gAIX",
+  "KCS",
+  "ETH",
 ]);

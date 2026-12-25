@@ -50,20 +50,22 @@ No filter or stop can get out ahead of a sudden liquidity pull. Position size is
 
 ### Flow data recorder (`pnpm flow`)
 
-Once a minute it records what a price chart does not show for each watched memecoin (holders, buyers and sellers, organic volume, liquidity), plus sampled $100 Jupiter quotes, into `data/flow.db`. It only collects: no wallet, no transactions, and nothing in it has been shown to predict anything. How the data will be judged is fixed in `src/swap/FLOW_PLAN.md`.
+Once a minute it records what a price chart does not show for each watched memecoin (holders, buyers and sellers, organic volume, liquidity), plus sampled $100 quotes, into `data/flow.db`. Coins come from the DEX Screener lists trending over 5 minutes and 6 hours on five chains, leaving out coins up 1,000% or more in 24 h. EVM coins have price, liquidity, volume and trade counts only, and are kept for 7 days. It only collects: no wallet, no transactions, and nothing in it has been shown to predict anything. How the data will be judged is fixed in `src/swap/FLOW_PLAN.md`.
 
 - `pnpm flow` — record until stopped. The machine has to stay awake; only one recorder can run.
 - `pnpm flow --status` — coins, rows, time covered and gaps.
 
 ### 5-minute paper trader (`pnpm paper`)
 
-Runs the current rule on paper from what `pnpm flow` records, so both must be running. It buys when
-RSI14 on 5-minute bars crosses back above 30 while the price is at least 1% above an hour earlier,
-and sells at +30% or -15% in price, or after 24 h. Each rule trade gets two random trades to compare
-against. Prices are real $100 Jupiter quotes; there is no wallet. Watch it
-in the app (`pnpm dev` on the same machine): trades and scores under Paper log, the chart being read in the Bot office; results are kept in `data/paper5m.db`.
+Runs two rules on paper from what `pnpm flow` records, so both must be running. It covers memecoins on Solana, BNB Chain, Base, Ethereum and Robinhood Chain, at least 3 days old, with $100 a trade at real quotes: Jupiter on Solana, KyberSwap elsewhere, after a GoPlus check that the coin can be sold.
 
-Only coins whose first pool is at least 3 days old can be bought (or serve as a random comparison).
-A coin needs 100 bars in a row before it can signal. Bars the recorder was not running for are
-fetched from GeckoTerminal (a few minutes for all coins), so a restart costs about an hour, not the
-8 h 20 min it takes to record them. On past candles this rule was about break-even: it is not shown to make money.
+| Rule | Buys when | Sells at |
+| --- | --- | --- |
+| 16% drop | Price at least 16% below 4 h ago, liquidity $100k+, 24 h volume $50k+, round trip under 3% | +20%, -20% or 24 h |
+| RSI | RSI14 crosses back above 30 while 1 h is up at least 1% | +30%, -15% or 24 h |
+
+**Neither rule is proven to make money.** The drop rule failed its final test on old bars, and on EVM chains it averaged -0.04% a trade against +1.04% for random entries (505 trades, 69 coins, 40 days). Each buy is therefore compared with two random coins of the same chain, and each chain needs its own 100 closed trades before a verdict.
+
+A coin needs 49 bars in a row for the drop rule and 100 for the RSI rule. Bars the recorder was not running for are fetched from GeckoTerminal, about 20 coins a minute, so after a restart it takes some 15 minutes to get to every coin.
+
+No wallet, no transactions. View it in the app (`pnpm dev` on the same machine): trades and scores under Paper log, the chart being read in the Bot office. Results are kept in `data/paper5m.db`.

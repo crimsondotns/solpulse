@@ -66,6 +66,9 @@ const DEFAULT_HOST_LIMITS: Record<string, BucketConfig> = {
   "lite-api.jup.ag": { capacity: 5, refillPerSec: 0.8, reservedHighPriority: 2 },
   "api.jup.ag": { capacity: 5, refillPerSec: 0.8, reservedHighPriority: 2 },
   "quote-api.jup.ag": { capacity: 5, refillPerSec: 0.8, reservedHighPriority: 2 },
+  "aggregator-api.kyberswap.com": { capacity: 5, refillPerSec: 2, reservedHighPriority: 2 },
+  "api.gopluslabs.io": { capacity: 3, refillPerSec: 0.4 },
+  "api.coingecko.com": { capacity: 2, refillPerSec: 0.15 },
   "api.mainnet-beta.solana.com": { capacity: 6, refillPerSec: 2.5, reservedHighPriority: 2 },
 };
 

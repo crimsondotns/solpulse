@@ -15,16 +15,15 @@ import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
 import { swapSolForMint } from "@/lib/solpulse/swap";
 import { useTheme } from "@/lib/solpulse/theme";
-import { useWallet } from "@/lib/solpulse/wallet";
+import { splitCoin } from "@/lib/solpulse/chains";
+import { familyOf, useWallet } from "@/lib/solpulse/wallet";
 import { ConfirmDialog, CopyMintButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
 
 interface PairPageProps {
   token: LiveTokenSnapshot;
   event: TriggerEvent | null;
   notice: string | null;
-  wallet: string | null;
   onBack: () => void;
-  onConnect: () => void;
   onSnipe: () => void;
 }
 
@@ -184,7 +183,8 @@ function useBanner(mint: string): string | null {
   const [found, setFound] = useState<{ mint: string; url: string } | null>(null);
   useEffect(() => {
     const stop = new AbortController();
-    fetch(`https://api.dexscreener.com/tokens/v1/solana/${mint}`, { signal: stop.signal })
+    const { chain, address } = splitCoin(mint);
+    fetch(`https://api.dexscreener.com/tokens/v1/${chain}/${address}`, { signal: stop.signal })
       .then((res) => (res.ok ? res.json() : []))
       .then((pairs: { info?: { header?: string } }[]) => {
         const header = pairs.find((pair) => pair.info?.header)?.info?.header;
@@ -212,17 +212,17 @@ function dexEmbed(pairUrl: string, theme: "dark" | "light", narrow: boolean) {
   return `${base}?${params.toString()}`;
 }
 
-function OrderButton({
-  token,
-  notice,
-  wallet,
-  onConnect,
-  onSnipe,
-  compact,
-}: PairPageProps & { compact?: boolean }) {
-  const liveSwap = useBench((state) => state.liveSwap);
+function OrderButton({ token, notice, onSnipe, compact }: PairPageProps & { compact?: boolean }) {
+  const family = familyOf(token.mint);
+  const swapOn = useBench((state) => state.liveSwap);
+  const liveSwap = swapOn && family === "solana"; // the only chain a real swap is built for
   const { t, tr } = useI18n();
-  const walletName = useWallet((state) => state.active?.name) ?? t.yourWallet;
+  const connection = useWallet((state) => state.current);
+  const onConnect = useWallet((state) => state.openPicker);
+  // A real swap of a Solana coin needs a Solana wallet; a paper order only notes an address.
+  const wrongWallet = liveSwap && connection !== null && connection.wallet.family !== "solana";
+  const wallet = wrongWallet ? undefined : connection?.address;
+  const walletName = connection?.wallet.name ?? t.yourWallet;
   const [confirm, setConfirm] = useState(false);
   const [swapResult, setSwapResult] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
@@ -268,7 +268,7 @@ function OrderButton({
           onClick={onConnect}
           className={compact ? "btn-solid" : "btn-solid w-full"}
         >
-          {t.connect}
+          {wrongWallet ? t.connectSolana : t.connect}
         </button>
       )}
       {compact && !swapResult ? null : (
@@ -276,15 +276,25 @@ function OrderButton({
           {swapResult
             ? tr(swapResult)
             : wallet
-              ? fill(liveSwap ? t.walletSwapReady : t.walletPaperReady, { wallet: walletName })
-              : t.walletOnlyNames}
+              ? swapOn && !liveSwap
+                ? t.evmPaperOnly
+                : fill(liveSwap ? t.walletSwapReady : t.walletPaperReady, { wallet: walletName })
+              : wrongWallet
+                ? t.solanaWalletNeeded
+                : t.walletOnlyNames}
         </p>
       )}
       {notice ? <p className="text-sm leading-6">{tr(notice)}</p> : null}
       <ConfirmDialog
         open={confirm}
         title={fill(liveSwap ? t.swapTitle : t.snipeTitle, { symbol: token.symbol })}
-        body={liveSwap ? fill(t.swapBody, { wallet: walletName }) : t.snipeBody}
+        body={
+          liveSwap
+            ? fill(t.swapBody, { wallet: walletName })
+            : swapOn
+              ? t.evmPaperOnly
+              : t.snipeBody
+        }
         confirmLabel={liveSwap ? t.swap : t.paperSnipe}
         onCancel={() => setConfirm(false)}
         onConfirm={send}

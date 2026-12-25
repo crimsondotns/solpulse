@@ -5,11 +5,12 @@ import { combinedPnl, realizedPnl, unrealizedPnl } from "@/lib/solpulse/engine";
 import { deltaTone, formatPct, formatPrice, formatSol, toneClass } from "@/lib/solpulse/format";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { usePaper } from "@/lib/solpulse/use-paper";
-import type { Trade } from "@/swap/paper5m";
-import { ConfirmDialog, TokenAvatar, TokenLinks } from "./primitives";
+import { CHAINS } from "@/lib/solpulse/chains";
+import type { Group, Trade } from "@/swap/paper5m";
+import { ChainIcon, ConfirmDialog, TokenAvatar, TokenLinks } from "./primitives";
 import { Sheet } from "./sheet";
 
-type By = "rule" | "random" | "mine";
+type By = "drop" | "dropRandom" | "rule" | "random" | "mine";
 type State = "all" | "open" | "closed";
 
 interface Row {
@@ -33,6 +34,13 @@ interface PaperLogProps {
   onCloseTrade: (id: string) => void;
 }
 
+const BY: Record<Group, By> = {
+  DROP: "drop",
+  DROP_RANDOM: "dropRandom",
+  RULE: "rule",
+  RANDOM: "random",
+};
+
 const average = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 /** One log for every paper trade. The bot's score is never mixed with hand-made orders. */
@@ -55,18 +63,20 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
     time: copy.time,
     rug: copy.rug,
     untradable: copy.untradable,
+    costly: copy.costly,
     missed: copy.noPrice,
   };
 
   const rows: Row[] = [
     ...(live?.trades ?? []).map((trade): Row => {
-      const priced = trade.status !== "untradable" && trade.status !== "missed";
+      const priced = !["untradable", "missed", "costly"].includes(trade.status);
+      const notes = [trade.source === "picked" ? copy.picked : "", trade.unsure ? copy.unsure : ""];
       return {
         key: `bot-${trade.id}`,
-        by: trade.grp === "RULE" ? "rule" : "random",
+        by: BY[trade.grp],
         mint: trade.mint,
         symbol: trade.symbol,
-        note: trade.source === "picked" ? copy.picked : undefined,
+        note: notes.filter(Boolean).join(" · ") || undefined,
         amount: "$100",
         at: trade.loggedAt * 1000,
         open: trade.status === "open",
@@ -105,7 +115,7 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
 
   const done = trades.filter((trade) => trade.status === "CLOSED");
   const realized = trades.reduce((sum, trade) => sum + realizedPnl(trade), 0);
-  const botCard = (grp: "RULE" | "RANDOM") => {
+  const botCard = (grp: Group) => {
     const s = live?.stats[grp];
     return {
       mean: s?.mean ?? null,
@@ -115,6 +125,12 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
             fill(copy.withoutBest, { pct: formatPct(s.meanWithoutBest3, 1) }),
             s.missed ? fill(copy.missed, { count: s.missed }) : "",
             s.late ? fill(copy.late, { count: s.late }) : "",
+            grp === "DROP" && live?.book.closed
+              ? fill(copy.portfolio, {
+                  pct: formatPct(live.book.resultPct, 1),
+                  fall: formatPct(live.book.worstFallPct, 1),
+                })
+              : "",
           ]
             .filter(Boolean)
             .join(" · ")
@@ -122,6 +138,8 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
     };
   };
   const cards = [
+    { id: "drop", name: copy.byDrop, ...botCard("DROP") },
+    { id: "dropRandom", name: copy.byDropChance, ...botCard("DROP_RANDOM") },
     { id: "rule", name: copy.byRule, ...botCard("RULE") },
     { id: "random", name: copy.byChance, ...botCard("RANDOM") },
     {
@@ -138,6 +156,8 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
   ] as const;
 
   const byName: Record<By, string> = {
+    drop: copy.rowDrop,
+    dropRandom: copy.rowRandom,
     rule: copy.rowRule,
     random: copy.rowRandom,
     mine: copy.rowYou,
@@ -158,7 +178,27 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
         <p className="mt-2 text-pretty text-sm leading-6 text-mute">{copy.rule}</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <section>
+        <dl className="grid max-w-5xl gap-x-12 gap-y-6 text-sm leading-6 md:grid-cols-2">
+          {[
+            [copy.byDrop, copy.dropBuys, copy.dropSells],
+            [copy.byRule, copy.rsiBuys, copy.rsiSells],
+          ].map(([name, buys, sells]) => (
+            <div key={name}>
+              <dt className="text-base font-medium">{name}</dt>
+              <dd className="mt-1 text-pretty">
+                <span className="text-mute">{copy.ruleBuys}</span> {buys}
+              </dd>
+              <dd className="mt-1 text-pretty">
+                <span className="text-mute">{copy.ruleSells}</span> {sells}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-4 max-w-prose text-pretty text-sm leading-6 text-warn">{copy.proof}</p>
+      </section>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {cards.map((card) => (
           <button
             key={card.id}
@@ -178,6 +218,46 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
           </button>
         ))}
       </div>
+
+      {live ? (
+        <section>
+          <h2 className="text-base font-medium">{copy.byChain}</h2>
+          <p className="mt-1 text-sm text-mute">{copy.chainNote}</p>
+          <Sheet>
+            <table>
+              <thead>
+                <tr>
+                  <th>{t.chain}</th>
+                  <th className="text-right">{copy.closedOf}</th>
+                  <th className="text-right">{copy.held}</th>
+                  <th className="text-right">{copy.perTrade}</th>
+                  <th className="text-right">{copy.perRandom}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {live.chains.map(({ chain, rule, random }) => (
+                  <tr key={chain} className="text-sm tabular-nums">
+                    <td>
+                      <span className="flex items-center gap-2">
+                        <ChainIcon chain={chain} className="size-5" />
+                        {CHAINS[chain].name}
+                      </span>
+                    </td>
+                    <td className="text-right">{rule.closed} / 100</td>
+                    <td className="text-right">{rule.open}</td>
+                    <td className={`text-right ${toneClass(deltaTone(rule.mean))}`}>
+                      {formatPct(rule.mean, 1)}
+                    </td>
+                    <td className={`text-right ${toneClass(deltaTone(random.mean))}`}>
+                      {formatPct(random.mean, 1)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Sheet>
+        </section>
+      ) : null}
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">

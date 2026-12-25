@@ -47,3 +47,29 @@ bars. Coins can now signal soon after they are added: each trade keeps `warmBars
 
 **Age filter added 2026-12-25 (the user's rule), before the first trade:** a coin is bought, or used
 as a random comparison, only when its first pool is at least 3 days old; unknown age does not pass.
+
+**All chains and a second rule, added 2026-12-25 at the user's request.** Three paper trades had
+been opened, none closed.
+
+- *Coins:* the 5-minute trending list was added to the 6-hour one, on Solana, BNB Chain, Base,
+  Ethereum and Robinhood Chain. Coins up 1,000% or more in 24 h are left out of the lists. Coins
+  CoinGecko lists outside its Meme category are not traded, unless a memecoin launchpad made them
+  or the user picked them.
+- *This study's sample does not change:* only Solana coins with source `picked`, `signals` or
+  `trending` count. Source `trending5m` and every id with a chain prefix (`bsc:0x...`) are left out.
+  The same day a bug that dropped about half of the 6-hour list was fixed, so more Solana coins
+  carry the source `trending` from then on.
+- *Drop rule (group DROP):* buy when the 5-minute close is at least 16% below the close 48 bars
+  earlier, liquidity is at least $100k, 24 h volume at least $50k, age at least 3 days and the
+  real round trip costs at most 3%. Exit +20 / -20 / 24 h. It has no 1 h filter; the user agreed.
+- *It failed its own final test* (one-bar delay, after costs): +2.89% a trade on today's list
+  (276 trades), +1.62% on older coins but -0.41% without the best 3 coins, which is the failure,
+  and +0.77% on 149 fresh coins with an assumed cost. On EVM coins it averaged -0.04% against
+  +1.04% for random entries (505 trades, 69 coins). It runs because the user wants it measured.
+- *Verdict:* Solana first, on 100 closed DROP trades, resampled by day, against DROP_RANDOM. Every
+  other chain needs its own 100. All chains together is only a description, and the best-looking
+  chain is never picked afterwards.
+- *Controls:* two random coins of the same chain on the same bar, under the same checks.
+- *Example portfolio (`book`):* ten slots, at most 3 new trades a bar, chosen at random.
+- *Prices:* a single broken price between two good ones is removed, as in the backtest.
+

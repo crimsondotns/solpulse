@@ -2,7 +2,8 @@
 import { createServer } from "node:http";
 import path from "node:path";
 import { loadConfig } from "../config.js";
-import { fetchSolanaTrending } from "../lib/solpulse/dexscreener.server.js";
+import { splitCoin } from "../lib/solpulse/chains.js";
+import { fetchTrending } from "../lib/solpulse/dexscreener.server.js";
 import { sleep } from "../sources/http.js";
 import { SolanaRpcClient } from "../sources/solana-rpc.js";
 import { NOT_MEME } from "./coins.js";
@@ -98,7 +99,8 @@ for (;;) {
   try {
     if (Date.now() - listedAt > UNIVERSE_MS) {
       feed.scout = { text: "หาเหรียญฮิตบน DexScreener", at: seconds() };
-      const rows = await fetchSolanaTrending();
+      // This experiment was frozen on Solana's 6-hour list.
+      const rows = (await fetchTrending()).filter((r) => r.trend === "6h" && splitCoin(r.mint).chain === "solana");
       for (const r of rows) {
         if (!NOT_MEME.has(r.symbol.trim()))
           store.see(

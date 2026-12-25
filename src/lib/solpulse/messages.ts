@@ -28,8 +28,8 @@ const EXACT: Record<string, string> = {
   "A snipe needs one enabled rule for size and exits.": "ต้องเปิดใช้กฎอย่างน้อยหนึ่งข้อ เพื่อกำหนดขนาดและจุดออก",
 
   "DEX Screener did not answer.": "DEX Screener ไม่ตอบกลับ",
-  "DEX Screener · Solana trending 6h · liquidity at least $100k · pair age at least 72 hours.":
-    "DEX Screener · Solana มาแรงใน 6 ชม. · สภาพคล่องอย่างน้อย $100k · คู่เหรียญอายุอย่างน้อย 72 ชม.",
+  "DEX Screener · trending 5m and 6h on five chains · liquidity at least $100k · pair age at least 72 hours.":
+    "DEX Screener · มาแรงใน 5 นาทีและ 6 ชม. ทั้ง 5 เชน · สภาพคล่องอย่างน้อย $100k · คู่เหรียญอายุอย่างน้อย 72 ชม.",
   "Waiting for DEX Screener. Showing the local replay until it answers.":
     "กำลังรอ DEX Screener ระหว่างนี้แสดงข้อมูลจำลองในเครื่อง",
   "Buyer counts are part of the replay, not a live wash-trade filter":
@@ -38,12 +38,13 @@ const EXACT: Record<string, string> = {
 
   "Write an order first.": "พิมพ์คำสั่งก่อน",
   "The tape is empty.": "ยังไม่มีข้อมูลราคา",
-  "Connect a wallet first.": "เชื่อมวอลเล็ตก่อน",
+  "Connect a Solana wallet first.": "เชื่อมวอลเล็ต Solana ก่อน",
   "Asking your wallet…": "กำลังถามวอลเล็ต…",
   "Swap failed.": "สวอปไม่สำเร็จ",
   "XAI_API_KEY is not set.": "ยังไม่ได้ตั้งค่า XAI_API_KEY",
   "Grok picked a token that is not on the tape.": "Grok เลือกเหรียญที่ไม่มีในรายการ",
 
+  "Real swaps work on Solana only.": "สวอปจริงใช้ได้เฉพาะ Solana",
   "That mint is already SOL.": "เหรียญนี้คือ SOL อยู่แล้ว",
   "Set a swap size above 0.": "ตั้งขนาดสวอปให้มากกว่า 0",
   "Jupiter did not quote this pair.": "Jupiter ไม่มีราคาเสนอสำหรับคู่นี้",

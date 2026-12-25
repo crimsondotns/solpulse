@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { Activity, Cat, Check, ChevronDown, PanelLeft, Rss, ScrollText, Settings, Wallet } from "lucide-react";
 import { askAgent } from "@/lib/solpulse/agent";
 import { swapSolForMint } from "@/lib/solpulse/swap";
-import { useWallet } from "@/lib/solpulse/wallet";
+import { splitCoin } from "@/lib/solpulse/chains";
+import { disconnectWallet, useWallet } from "@/lib/solpulse/wallet";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { useTheme } from "@/lib/solpulse/theme";
 import { useBench } from "@/lib/solpulse/store";
@@ -25,9 +26,6 @@ interface RailProps {
   onSelectTab: (tab: NavTab) => void;
   pairCount: number;
   openShadowCount: number;
-  wallet: string | null;
-  onConnect: () => void;
-  onDisconnect: () => void;
 }
 
 export function SideRail({
@@ -35,15 +33,13 @@ export function SideRail({
   onSelectTab,
   pairCount,
   openShadowCount,
-  wallet,
-  onConnect,
-  onDisconnect,
 }: RailProps) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
-  const walletName = useWallet((state) => state.active?.name) ?? "";
+  const [leaving, setLeaving] = useState(false);
+  const connected = useWallet((state) => state.current);
+  const openPicker = useWallet((state) => state.openPicker);
 
   useEffect(() => {
     setCollapsed(window.localStorage.getItem("solpulse-rail") === "collapsed");
@@ -112,12 +108,12 @@ export function SideRail({
           <Settings className="size-5 shrink-0" strokeWidth={1.5} />
           <span className={collapsed ? "md:sr-only" : ""}>{t.settings}</span>
         </button>
-        {wallet ? (
-          <WalletMenu collapsed={collapsed} onDisconnect={() => setConfirmDisconnect(true)} />
+        {connected ? (
+          <WalletMenu collapsed={collapsed} onDisconnect={() => setLeaving(true)} />
         ) : (
           <button
             type="button"
-            onClick={onConnect}
+            onClick={openPicker}
             className={`btn-line ${collapsed ? "icon-only" : "w-full"}`}
             title={t.connect}
           >
@@ -126,17 +122,17 @@ export function SideRail({
           </button>
         )}
       </div>
-      {confirmDisconnect && wallet
+      {leaving && connected
         ? createPortal(
             <ConfirmDialog
               open
-              title={`${t.disconnect} ${walletName}?`}
+              title={`${t.disconnect} ${connected.wallet.name}?`}
               body={t.disconnectNote}
               confirmLabel={t.disconnect}
-              onCancel={() => setConfirmDisconnect(false)}
+              onCancel={() => setLeaving(false)}
               onConfirm={() => {
-                setConfirmDisconnect(false);
-                onDisconnect();
+                setLeaving(false);
+                void disconnectWallet();
               }}
             />,
             document.body,
@@ -152,7 +148,7 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
   const { theme, setTheme } = useTheme();
   const profiles = useBench((state) => state.profiles);
   const liveSwap = useBench((state) => state.liveSwap);
-  const walletAddress = useWallet((state) => state.address);
+  const wallet = useWallet((state) => state.current);
   const [order, setOrder] = useState("");
   const [orderNote, setOrderNote] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
@@ -219,7 +215,13 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
       requireRevokedAuthorities: revoked,
     };
     useBench.getState().saveProfile(saved, agent.id);
-    const tokens = useBench.getState().tokens.filter((token) => token.priceUsd > 0);
+    // A real swap can only be sent on Solana.
+    const tokens = useBench
+      .getState()
+      .tokens.filter(
+        (token) =>
+          token.priceUsd > 0 && (!liveSwap || splitCoin(token.mint).chain === "solana"),
+      );
     if (tokens.length === 0) {
       setOrderNote(["The tape is empty."]);
       return;
@@ -239,16 +241,16 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
     })
       .then(async (pick) => {
         if (!liveSwap) {
-          setOrderNote([`${pick.symbol}.`, pick.reason, useBench.getState().snipe(pick.mint, walletAddress ?? "paper")]);
+          setOrderNote([`${pick.symbol}.`, pick.reason, useBench.getState().snipe(pick.mint, wallet?.address ?? "paper")]);
           return;
         }
-        if (!walletAddress) {
-          setOrderNote(["Connect a wallet first."]);
+        if (wallet?.wallet.family !== "solana") {
+          setOrderNote(["Connect a Solana wallet first."]);
           return;
         }
         setOrderNote(["Asking your wallet…", pick.symbol]);
         const signature = await swapSolForMint({
-          owner: walletAddress,
+          owner: wallet.address,
           mint: pick.mint,
           sol: saved.tradeSizeSol,
           slippagePct: saved.maxSlippagePct,

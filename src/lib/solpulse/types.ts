@@ -144,7 +144,8 @@ export interface ConfigStatus {
 }
 
 export interface DexRow {
-  mint: string;
+  mint: string; // see chains.ts: "bsc:0x…" outside Solana
+  trend?: "6h" | "5m"; // the trending list it came from; "5m" is only in the 5-minute one
   symbol: string;
   name: string;
   pairAddress: string;

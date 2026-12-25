@@ -1,8 +1,10 @@
+import { splitCoin } from "./chains";
 import { signAndSend } from "./wallet";
 
 const SOL = "So11111111111111111111111111111111111111112";
 
 export async function swapSolForMint(input: { owner: string; mint: string; sol: number; slippagePct: number }) {
+  if (splitCoin(input.mint).chain !== "solana") throw new Error("Real swaps work on Solana only.");
   if (input.mint === SOL) throw new Error("That mint is already SOL.");
   const lamports = Math.round(input.sol * 1_000_000_000);
   if (lamports <= 0) throw new Error("Set a swap size above 0.");

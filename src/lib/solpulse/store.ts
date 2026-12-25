@@ -159,7 +159,7 @@ export function feedHealth(
       errorCount: 0,
       rateLimitedUntil: null,
       message:
-        "DEX Screener · Solana trending 6h · liquidity at least $100k · pair age at least 72 hours.",
+        "DEX Screener · trending 5m and 6h on five chains · liquidity at least $100k · pair age at least 72 hours.",
     };
   }
   return {

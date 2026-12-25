@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Check, CircleArrowOutUpRight, Copy, ScanSearch } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
+import { CHAINS, dexUrl, splitCoin, type ChainId } from "@/lib/solpulse/chains";
 import type { TokenSocial } from "@/lib/solpulse/types";
 
 export function ReticleMark({ size = 22 }: { size?: number }) {
@@ -18,24 +19,36 @@ export function ReticleMark({ size = 22 }: { size?: number }) {
   );
 }
 
-function SolanaBadge() {
+/** A chain's own mark. Solana's is ours; the rest are the ones DEX Screener shows. */
+export function ChainIcon({ chain, className }: { chain: ChainId; className?: string }) {
+  return (
+    <img
+      src={
+        chain === "solana"
+          ? "/tokens/solana.webp"
+          : `https://dd.dexscreener.com/ds-data/chains/${chain}.png`
+      }
+      alt=""
+      width={20}
+      height={20}
+      className={`object-contain ${className ?? ""}`}
+    />
+  );
+}
+
+function ChainBadge({ chain }: { chain: ChainId }) {
   return (
     <span
       className="absolute -right-2 -bottom-1.5 flex size-5 items-center justify-center overflow-hidden rounded-full bg-canvas"
-      title="Solana"
+      title={CHAINS[chain].name}
     >
-      <img
-        src="/tokens/solana.webp"
-        alt=""
-        width={20}
-        height={20}
-        className="size-3.5 object-contain"
-      />
+      <ChainIcon chain={chain} className="size-3.5" />
     </span>
   );
 }
 
 export function TokenAvatar({ mint }: { symbol: string; mint?: string }) {
+  const { chain, address } = splitCoin(mint ?? "");
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -51,8 +64,9 @@ export function TokenAvatar({ mint }: { symbol: string; mint?: string }) {
           <span className="shimmer absolute inset-0 rounded-full" aria-hidden="true" />
         )}
         <img
-          src={`https://cdn.dexscreener.com/tokens/solana/${mint}.png`}
+          src={`https://cdn.dexscreener.com/tokens/${chain}/${address}.png`}
           alt=""
+          loading="lazy"
           width={28}
           height={28}
           className={`size-7 rounded-full object-cover ${ready ? "" : "opacity-0"}`}
@@ -65,7 +79,7 @@ export function TokenAvatar({ mint }: { symbol: string; mint?: string }) {
   return (
     <span className="relative inline-flex size-7 shrink-0">
       {mark}
-      <SolanaBadge />
+      <ChainBadge chain={chain} />
     </span>
   );
 }
@@ -138,7 +152,7 @@ export function CopyMintButton({ mint }: { mint: string }) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
-    await copyText(mint);
+    await copyText(splitCoin(mint).address);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1400);
   };
@@ -167,8 +181,10 @@ export function OutboundLink({ href, ...props }: ComponentProps<"a"> & { href: s
 }
 
 export function TokenLinks({ mint, pairUrl }: { mint: string; pairUrl?: string | null }) {
-  const dex = pairUrl || `https://dexscreener.com/solana/${mint}`;
-  const scan = `https://solscan.io/token/${mint}`;
+  const { chain, address } = splitCoin(mint);
+  const { explorer, tokenUrl } = CHAINS[chain];
+  const dex = pairUrl || dexUrl(mint);
+  const scan = tokenUrl + address;
   return (
     <span className="inline-flex items-center gap-1">
       <OutboundLink
@@ -183,8 +199,8 @@ export function TokenLinks({ mint, pairUrl }: { mint: string; pairUrl?: string |
       <OutboundLink
         href={scan}
         onClick={(event) => event.stopPropagation()}
-        aria-label="Solscan"
-        title="Solscan"
+        aria-label={explorer}
+        title={explorer}
         className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink"
       >
         <ScanSearch className="size-4" strokeWidth={1.5} />

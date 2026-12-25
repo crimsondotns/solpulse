@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { useBench } from "@/lib/solpulse/store";
 import { loadDexFeed } from "@/lib/solpulse/feed";
-import { disconnectWallet, useWallet, useWalletDiscovery } from "@/lib/solpulse/wallet";
+import { useWallet, useWalletDiscovery } from "@/lib/solpulse/wallet";
 import { fill, LangProvider, useI18n } from "@/lib/solpulse/i18n";
 import { ThemeProvider } from "@/lib/solpulse/theme";
 import { SideRail, type NavTab } from "./nav";
@@ -34,8 +34,6 @@ function Bench() {
   const tokens = useBench((state) => state.tokens);
   const trades = useBench((state) => state.trades);
   const events = useBench((state) => state.events);
-  const wallet = useWallet((state) => state.address);
-  const openPicker = useWallet((state) => state.openPicker);
   useWalletDiscovery();
 
   useEffect(() => {
@@ -85,9 +83,6 @@ function Bench() {
         onSelectTab={setTab}
         pairCount={tokens.length}
         openShadowCount={openShadowCount}
-        wallet={wallet}
-        onConnect={openPicker}
-        onDisconnect={() => void disconnectWallet()}
       />
       <main className="relative z-10 min-h-0 min-w-0 flex-1 overflow-y-auto">
         {tab === "live" ? (
@@ -96,11 +91,10 @@ function Bench() {
             events={events}
             simulating={simulating}
             simNotice={notice}
-            wallet={wallet}
-            onConnect={openPicker}
             onSnipe={(mint) => {
+              const wallet = useWallet.getState().current;
               if (!wallet) return;
-              setNotice(useBench.getState().snipe(mint, wallet));
+              setNotice(useBench.getState().snipe(mint, wallet.address));
             }}
             onSimulate={() => {
               setSimulating(true);

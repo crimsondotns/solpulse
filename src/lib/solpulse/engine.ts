@@ -8,6 +8,7 @@ import type {
   TriggerEvent,
   DexRow,
 } from "./types";
+import { dexUrl } from "./chains";
 import { HORIZONS, LATENCY_PENALTY_BPS } from "./types";
 
 export interface TokenSpec {
@@ -582,7 +583,7 @@ function rowToSnapshot(row: DexRow, now: number): LiveTokenSnapshot {
     freezeAuthorityRevoked: null,
     uniqueBuyers5m: row.buyers5m,
     lastTickTs: now,
-    pairUrl: `https://dexscreener.com/solana/${row.pairAddress || row.mint}`,
+    pairUrl: dexUrl(row.mint, row.pairAddress),
     socials: row.socials,
   };
 }

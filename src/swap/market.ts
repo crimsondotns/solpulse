@@ -1,3 +1,4 @@
+import { CHAINS, splitCoin } from "../lib/solpulse/chains.js";
 import { httpClient, sleep } from "../sources/http.js";
 import type { SolanaRpcClient } from "../sources/solana-rpc.js";
 import { USDC_MINT } from "../types.js";
@@ -51,7 +52,8 @@ export class LiveMarket implements Market {
   private poolCache: { at: number; pools: Map<string, PoolInfo> } | null = null;
 
   async pools(mints: string[]): Promise<Map<string, PoolInfo>> {
-    if (this.poolCache && Date.now() - this.poolCache.at < 3_600_000) return this.poolCache.pools;
+    const cache = this.poolCache;
+    if (cache && Date.now() - cache.at < 3_600_000 && mints.every((m) => cache.pools.has(m))) return cache.pools;
     const out = new Map<string, PoolInfo>();
     for (const mint of mints) {
       const res = await httpClient.fetchJson<DexPair[]>(`https://api.dexscreener.com/token-pairs/v1/solana/${mint}`);
@@ -109,8 +111,9 @@ export class LiveMarket implements Market {
   }
 
   /** Finished 5-minute candles of the last day or so, oldest first; null when the source failed. */
-  async candles5m(mint: string, pool: string): Promise<Candle[] | null> {
-    const url = `https://api.geckoterminal.com/api/v2/networks/solana/pools/${pool}/ohlcv/minute?aggregate=5&limit=300&currency=usd&token=${mint}`;
+  async candles5m(id: string, pool: string): Promise<Candle[] | null> {
+    const { chain, address } = splitCoin(id);
+    const url = `https://api.geckoterminal.com/api/v2/networks/${CHAINS[chain].gecko}/pools/${pool}/ohlcv/minute?aggregate=5&limit=300&currency=usd&token=${address}`;
     const list = await this.ohlcv(url);
     if (!list?.length) return null;
     const now = Math.floor(Date.now() / 1000);

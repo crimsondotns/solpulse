@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Search, X, Zap } from "lucide-react";
 import type { LiveTokenSnapshot, TriggerEvent } from "@/lib/solpulse/types";
 import { deltaTone, formatAge, formatCount, formatPct, formatPrice, formatTime, formatUsd, toneClass } from "@/lib/solpulse/format";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
-import { CopyMintButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
+import { CHAIN_IDS, CHAINS, splitCoin, type ChainId } from "@/lib/solpulse/chains";
+import { ChainIcon, CopyMintButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
 import { PairPage } from "./pair-page";
 import { Sheet } from "./sheet";
 
@@ -24,8 +25,6 @@ interface LiveFeedProps {
   simulating: boolean;
   onSimulate: () => void;
   simNotice: string | null;
-  wallet: string | null;
-  onConnect: () => void;
   onSnipe: (mint: string) => void;
 }
 
@@ -37,8 +36,6 @@ export function LiveFeed(props: LiveFeedProps) {
       simulating,
     onSimulate,
     simNotice,
-    wallet,
-    onConnect,
     onSnipe,
   } = props;
 
@@ -49,6 +46,7 @@ export function LiveFeed(props: LiveFeedProps) {
   const [sortKey, setSortKey] = useState<SortKey>("liquidityUsd");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   const [picked, setPicked] = useState<string | null>(null);
+  const [chain, setChain] = useState<ChainId | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const prevPrices = useRef<Map<string, number>>(new Map());
   const [flash, setFlash] = useState<Record<string, "up" | "down">>({});
@@ -92,21 +90,21 @@ export function LiveFeed(props: LiveFeedProps) {
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = q
-      ? tokens.filter(
-          (token) =>
-            token.symbol.toLowerCase().includes(q) ||
-            token.name.toLowerCase().includes(q) ||
-            token.mint.toLowerCase().includes(q),
-        )
-      : tokens;
+    const filtered = tokens.filter(
+      (token) =>
+        (!chain || splitCoin(token.mint).chain === chain) &&
+        (!q ||
+          token.symbol.toLowerCase().includes(q) ||
+          token.name.toLowerCase().includes(q) ||
+          token.mint.toLowerCase().includes(q)),
+    );
     const dir = sortDir === "desc" ? -1 : 1;
     return [...filtered].sort((a, b) => {
       const av = typeof a[sortKey] === "number" ? a[sortKey] : -999999;
       const bv = typeof b[sortKey] === "number" ? b[sortKey] : -999999;
       return (av - bv) * dir;
     });
-  }, [tokens, query, sortKey, sortDir]);
+  }, [tokens, query, chain, sortKey, sortDir]);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) setSortDir((dir) => (dir === "desc" ? "asc" : "desc"));
@@ -136,9 +134,7 @@ export function LiveFeed(props: LiveFeedProps) {
         token={opened}
         event={events.find((item) => item.mint === opened.mint) ?? null}
         notice={simNotice}
-        wallet={wallet}
         onBack={() => setPicked(null)}
-        onConnect={onConnect}
         onSnipe={() => onSnipe(opened.mint)}
       />
     );
@@ -213,6 +209,25 @@ export function LiveFeed(props: LiveFeedProps) {
             </div>
           )}
         </div>
+        {panel === "tape" ? (
+          <div role="group" aria-label={t.chain} className="mt-4 flex gap-2 overflow-x-auto">
+            <button type="button" aria-pressed={!chain} onClick={() => setChain(null)} className="chip shrink-0">
+              {t.allChains}
+            </button>
+            {CHAIN_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={chain === id}
+                onClick={() => setChain(chain === id ? null : id)}
+                className="chip inline-flex shrink-0 items-center gap-1.5"
+              >
+                <ChainIcon chain={id} className="size-4" />
+                {CHAINS[id].name}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <div key={panel} className={`panel-in flex min-h-0 flex-1 flex-col gap-6 px-4 py-6 md:px-8 ${panel === "tape" ? "overflow-hidden" : "overflow-y-auto"}`}>
@@ -271,8 +286,7 @@ export function LiveFeed(props: LiveFeedProps) {
                     token={token}
                     flash={flash[token.mint]}
                     signal={recentSignals.has(token.mint)}
-                    selected={false}
-                    onSelect={() => setPicked(token.mint)}
+                    onSelect={setPicked}
                   />
                 ))
               )}
@@ -424,28 +438,27 @@ function PriceCell({ token, flash }: { token: LiveTokenSnapshot; flash?: "up" | 
   );
 }
 
-function TokenRow({
+/** Hundreds of rows, and the store ticks every second: a row draws again only when its own data changed. */
+const TokenRow = memo(function TokenRow({
   rank,
   token,
   flash,
   signal,
-  selected,
   onSelect,
 }: {
   rank: number;
   token: LiveTokenSnapshot;
   flash?: "up" | "down";
   signal: boolean;
-  selected: boolean;
-  onSelect: () => void;
+  onSelect: (mint: string) => void;
 }) {
   const { t, lang } = useI18n();
   const live = token.warmedUp && !token.unreliable;
   const status = tokenStatus(token, signal);
   return (
-    <div role="row" aria-selected={selected} onClick={onSelect} className="tape-row group cursor-pointer">
+    <div role="row" onClick={() => onSelect(token.mint)} className="tape-row group cursor-pointer">
       <div className="tape-pair" role="cell">
-        <span className="w-6 shrink-0 text-xs tabular-nums text-mute">#{rank}</span>
+        <span className="shrink-0 text-xs tabular-nums text-mute">#{rank}</span>
         <TokenAvatar symbol={token.symbol} mint={token.mint} />
         <div className="min-w-0 flex-1 overflow-hidden">
           <p className="flex min-w-0 items-center gap-1 font-medium">
@@ -480,4 +493,4 @@ function TokenRow({
       </div>
     </div>
   );
-}
+});

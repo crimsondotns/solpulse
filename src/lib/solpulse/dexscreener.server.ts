@@ -1,13 +1,14 @@
+import { CHAIN_IDS, coinId, isChain, type ChainId } from "./chains";
 import type { DexRow, TokenSocial } from "./types";
 
-const SCREEN_URL =
-  "wss://io.dexscreener.com/dex/screener/v7/pairs/h6/1?rankBy%5Bkey%5D=trendingScoreH6&rankBy%5Border%5D=desc&filters%5BchainIds%5D%5B0%5D=solana&filters%5Bliquidity%5D%5Bmin%5D=100000&filters%5BpairAge%5D%5Bmin%5D=72";
+/** The top 100 pairs of one chain: liquidity at least $100k, pool at least 72 hours old. */
+const screenUrl = (chain: ChainId, rank: "trendingScoreM5" | "trendingScoreH6") =>
+  `wss://io.dexscreener.com/dex/screener/v7/pairs/h6/1?rankBy%5Bkey%5D=${rank}&rankBy%5Border%5D=desc&filters%5BchainIds%5D%5B0%5D=${chain}&filters%5Bliquidity%5D%5Bmin%5D=100000&filters%5BpairAge%5D%5Bmin%5D=72`;
 
 type Field =
   | { field: number; kind: "var"; value: number }
   | { field: number; kind: "f64"; value: number }
-  | { field: number; kind: "str"; value: string }
-  | { field: number; kind: "msg"; slice: Buffer };
+  | { field: number; kind: "bytes"; slice: Buffer }; // text or a nested message: the caller knows which
 
 function readVarint(buf: Buffer, index: number): [bigint, number] | null {
   let value = 0n;
@@ -52,24 +53,21 @@ function readFields(buf: Buffer): Field[] {
       index = length[1];
       const size = Number(length[0]);
       if (size < 0 || index + size > buf.length) break;
-      const slice = buf.subarray(index, index + size);
+      fields.push({ field, kind: "bytes", slice: buf.subarray(index, index + size) });
       index += size;
-      const text = slice.toString("utf8");
-      if (/^[\x09\x0a\x0d\x20-\x7e]+$/.test(text)) fields.push({ field, kind: "str", value: text });
-      else fields.push({ field, kind: "msg", slice });
     } else break;
   }
   return fields;
 }
 
 function message(fields: Field[], field: number): Field[] | null {
-  const found = fields.find((item) => item.field === field && item.kind === "msg");
-  return found && found.kind === "msg" ? readFields(found.slice) : null;
+  const found = fields.find((item) => item.field === field && item.kind === "bytes");
+  return found && found.kind === "bytes" ? readFields(found.slice) : null;
 }
 
 function text(fields: Field[], field: number): string {
-  const found = fields.find((item) => item.field === field && item.kind === "str");
-  return found && found.kind === "str" ? found.value : "";
+  const found = fields.find((item) => item.field === field && item.kind === "bytes");
+  return found && found.kind === "bytes" ? found.slice.toString("utf8") : "";
 }
 
 function whole(fields: Field[], field: number): number {
@@ -87,7 +85,7 @@ function socialsFrom(profile: Field[] | null): TokenSocial[] {
   if (!profile) return [];
   const links: TokenSocial[] = [];
   for (const item of profile) {
-    if (item.field !== 4 || item.kind !== "msg") continue;
+    if (item.field !== 4 || item.kind !== "bytes") continue;
     const link = readFields(item.slice);
     const url = text(link, 2);
     if (!url.startsWith("http")) continue;
@@ -106,24 +104,26 @@ function socialsFrom(profile: Field[] | null): TokenSocial[] {
 }
 
 export function decodeScreener(buffer: Buffer, now = Date.now()): DexRow[] {
-  const root = readFields(buffer).find((item) => item.kind === "msg");
-  if (!root || root.kind !== "msg") return [];
-  const pairs = readFields(root.slice).filter((item) => item.field === 2 && item.kind === "msg");
+  const root = readFields(buffer).find((item) => item.kind === "bytes");
+  if (!root || root.kind !== "bytes") return [];
+  const pairs = readFields(root.slice).filter((item) => item.field === 2 && item.kind === "bytes");
   const rows: DexRow[] = [];
   for (const pair of pairs) {
-    if (pair.kind !== "msg") continue;
+    if (pair.kind !== "bytes") continue;
     const fields = readFields(pair.slice);
+    const chain = text(fields, 6);
+    if (!isChain(chain)) continue;
     const base = message(fields, 10);
     const quote = message(fields, 11);
     const price = Number(text(message(fields, 13) ?? [], 1));
-    const mint = base ? text(base, 1) : "";
-    if (!mint || !Number.isFinite(price) || price <= 0) continue;
+    const address = base ? text(base, 1) : "";
+    if (!address || !Number.isFinite(price) || price <= 0) continue;
     const created = whole(message(fields, 25) ?? [], 1);
     const createdMs = created > 1e12 ? created : created * 1000;
     const ageDays = createdMs > 0 ? Math.max(0, (now - createdMs) / 86_400_000) : 0;
     rows.push({
-      mint,
-      symbol: base ? text(base, 3) || text(base, 2) : mint.slice(0, 4),
+      mint: coinId(chain, address),
+      symbol: base ? text(base, 3) || text(base, 2) : address.slice(0, 4),
       name: base ? text(base, 2) || text(base, 3) : "",
       pairAddress: text(fields, 9),
       dexId: text(fields, 7) || "solana",
@@ -150,13 +150,13 @@ export function decodeScreener(buffer: Buffer, now = Date.now()): DexRow[] {
   });
 }
 
-export function fetchSolanaTrending(): Promise<DexRow[]> {
+function screen(url: string): Promise<DexRow[]> {
   return new Promise((resolve, reject) => {
     const Socket = WebSocket as unknown as new (
       url: string,
       options: { headers: Record<string, string> },
     ) => WebSocket;
-    const socket = new Socket(SCREEN_URL, {
+    const socket = new Socket(url, {
       headers: { Origin: "https://dexscreener.com", "User-Agent": "Mozilla/5.0" },
     });
     const timer = setTimeout(() => {
@@ -176,4 +176,49 @@ export function fetchSolanaTrending(): Promise<DexRow[]> {
       reject(new Error("DEX Screener did not connect"));
     });
   });
+}
+
+/** The user's limit. Past it a coin has already run, or DEX Screener has its price wrong. */
+export const MAX_CHANGE_24H_PCT = 1000;
+
+/** The first list decides a coin that is in both, so its `trend` says where it was found. */
+export function mergeLists(lists: { trend: DexRow["trend"]; rows: DexRow[] }[]): DexRow[] {
+  const found = new Map<string, DexRow>();
+  for (const { trend, rows } of lists)
+    for (const row of rows)
+      if (!found.has(row.mint) && (row.change24hPct ?? 0) < MAX_CHANGE_24H_PCT)
+        found.set(row.mint, { ...row, trend });
+  return [...found.values()];
+}
+
+/** One chain: trending over 6 hours, then what only the 5-minute list has. */
+async function fetchChain(chain: ChainId): Promise<DexRow[]> {
+  const [h6, m5] = await Promise.allSettled([
+    screen(screenUrl(chain, "trendingScoreH6")),
+    screen(screenUrl(chain, "trendingScoreM5")),
+  ]);
+  if (h6.status === "rejected" && m5.status === "rejected") throw h6.reason;
+  return mergeLists([
+    { trend: "6h", rows: h6.status === "fulfilled" ? h6.value : [] },
+    { trend: "5m", rows: m5.status === "fulfilled" ? m5.value : [] },
+  ]);
+}
+
+const CACHE_MS = 30_000;
+let cache: { at: number; rows: Promise<DexRow[]> } | null = null;
+
+/**
+ * Every chain's list, a chain that does not answer left out. Ten connections a time, so all open
+ * pages share one answer for half a minute.
+ */
+export function fetchTrending(): Promise<DexRow[]> {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.rows;
+  const rows = Promise.allSettled(CHAIN_IDS.map(fetchChain)).then((all) => {
+    const lists = all.flatMap((chain) => (chain.status === "fulfilled" ? [chain.value] : []));
+    if (!lists.length) throw new Error("DEX Screener did not answer");
+    return lists.flat();
+  });
+  cache = { at: Date.now(), rows };
+  rows.catch(() => (cache = null));
+  return rows;
 }

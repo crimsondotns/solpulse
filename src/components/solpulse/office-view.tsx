@@ -17,8 +17,11 @@ export function OfficeView() {
   const chart = live?.charts.length
     ? live.charts[Math.floor(live.now / 10) % live.charts.length]
     : undefined;
-  const open = live ? live.stats.RULE.open + live.stats.RANDOM.open : 0;
-  const closed = live ? live.stats.RULE.closed + live.stats.RANDOM.closed : 0;
+  const groups = live ? Object.values(live.stats) : [];
+  const open = groups.reduce((sum, s) => sum + s.open, 0);
+  const closed = groups.reduce((sum, s) => sum + s.closed, 0);
+  // The drop rule comes from Solana bars, so its 100 trades are counted there.
+  const main = live?.chains.find((c) => c.chain === "solana")?.rule;
   const left = live ? 300 - (live.now % 300) : 0;
 
   const staff = [
@@ -63,7 +66,7 @@ export function OfficeView() {
 
       <div className="@container space-y-4">
         <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_16rem]">
-          <section className="flex h-[32rem] min-w-0 flex-col rounded-xl border border-line p-4">
+          <section className="flex h-[36rem] min-w-0 flex-col rounded-xl border border-line p-4">
             {chart ? (
               <CoinHeader chart={chart} />
             ) : (
@@ -76,12 +79,10 @@ export function OfficeView() {
             <div className="rounded-xl border border-line p-4">
               <h2 className="text-sm text-mute">{copy.done}</h2>
               <p className="mt-1 tabular-nums">
-                <span className="text-3xl font-medium">{live?.stats.RULE.closed ?? 0}</span>{" "}
+                <span className="text-3xl font-medium">{main?.closed ?? 0}</span>{" "}
                 <span className="text-sm text-mute">{copy.of}</span>
               </p>
-              <p className="text-sm text-mute">
-                {fill(copy.running, { count: live?.stats.RULE.open ?? 0 })}
-              </p>
+              <p className="text-sm text-mute">{fill(copy.running, { count: main?.open ?? 0 })}</p>
               {live ? (
                 <p className="mt-3 border-t border-line pt-3 text-sm text-mute tabular-nums">
                   {fill(copy.nextBar, {
@@ -92,13 +93,15 @@ export function OfficeView() {
             </div>
             <div className="rounded-xl border border-line p-4">
               <h2 className="text-sm text-mute">{copy.near}</h2>
-              {live?.up.length ? (
+              {live?.near.length ? (
                 <ul className="mt-2 space-y-2">
-                  {live.up.slice(0, 5).map((row) => (
+                  {live.near.map((row) => (
                     <li key={row.mint} className="flex items-center gap-3 text-sm">
                       <TokenAvatar symbol={row.symbol} mint={row.mint} />
                       <span className="min-w-0 flex-1 truncate">{row.symbol}</span>
-                      <span className="tabular-nums text-mute">RSI {row.rsi?.toFixed(0)}</span>
+                      <span className="tabular-nums text-mute">
+                        {fill(copy.fell, { pct: formatPct(row.change4hPct, 1) })}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -183,23 +186,44 @@ function Checks({ chart, need }: { chart: Chart; need: number }) {
       {text}
     </li>
   );
+  const row = "flex flex-wrap items-center gap-x-4 gap-y-1";
   return (
-    <ul className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <li className="text-mute">{copy.must}</li>
-      {check(chart.bars >= need, fill(copy.bars, { have: Math.min(chart.bars, need), need }))}
-      {check(
-        before != null && now != null && before < 30 && now >= 30,
-        fill(copy.cross, { rsi: now == null ? "–" : now.toFixed(0) }),
-      )}
-      {check(
-        (chart.ageDays ?? 0) >= 3,
-        fill(copy.age, { days: chart.ageDays == null ? "–" : Math.floor(chart.ageDays) }),
-      )}
-      {check(
-        (chart.change1hPct ?? 0) >= 1,
-        fill(copy.hour, { pct: formatPct(chart.change1hPct, 1) }),
-      )}
-    </ul>
+    <div className="mt-2 space-y-1 text-sm">
+      <ul className={row}>
+        <li className="text-mute">{copy.both}</li>
+        {check(chart.bars >= need, fill(copy.bars, { have: Math.min(chart.bars, need), need }))}
+        {check(
+          (chart.ageDays ?? 0) >= 3,
+          fill(copy.age, { days: chart.ageDays == null ? "–" : Math.floor(chart.ageDays) }),
+        )}
+      </ul>
+      <ul className={row}>
+        <li className="font-medium">{copy.dropRule}</li>
+        {check(
+          (chart.change4hPct ?? 0) <= -16,
+          fill(copy.drop, { pct: formatPct(chart.change4hPct, 1) }),
+        )}
+        {check(
+          (chart.liquidity ?? 0) >= 100_000,
+          fill(copy.liquid, { usd: formatUsd(chart.liquidity) }),
+        )}
+        {check(
+          (chart.volume24h ?? 0) >= 50_000,
+          fill(copy.active, { usd: formatUsd(chart.volume24h) }),
+        )}
+      </ul>
+      <ul className={row}>
+        <li className="font-medium">{copy.rsiRule}</li>
+        {check(
+          before != null && now != null && before < 30 && now >= 30,
+          fill(copy.cross, { rsi: now == null ? "–" : now.toFixed(0) }),
+        )}
+        {check(
+          (chart.change1hPct ?? 0) >= 1,
+          fill(copy.hour, { pct: formatPct(chart.change1hPct, 1) }),
+        )}
+      </ul>
+    </div>
   );
 }
 
@@ -225,7 +249,12 @@ function Wall({ chart }: { chart: Chart | undefined }) {
     const plot = w - 112;
     const step = plot / 60;
     const priceH = h * 0.68;
+    // Far from the price the buy line would only squash the bars, so it shows up on the way down.
+    const nearDrop = (chart.change4hPct ?? 0) <= -6;
     const levels = [
+      ...(chart.dropLine && nearDrop
+        ? [{ value: chart.dropLine, name: copy.dropLine, color: "var(--color-up)", dash: "7 6" }]
+        : []),
       ...(chart.target
         ? [{ value: chart.target, name: copy.target, color: "var(--color-warn)", dash: "7 6" }]
         : []),

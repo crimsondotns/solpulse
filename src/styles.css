@@ -777,6 +777,12 @@ button:active:not(:disabled),
   min-width: 100%;
 }
 
+/* Rows off the screen are not laid out or painted. 62px is a row's height. */
+.tape-row:not(.tape-head) {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 62px;
+}
+
 .tape-head {
   position: sticky;
   top: 0;
@@ -812,7 +818,7 @@ button:active:not(:disabled),
 
 .tape-pair {
   display: grid;
-  grid-template-columns: 1.5rem 1.75rem minmax(0, 1fr) 2.25rem;
+  grid-template-columns: 2rem 1.75rem minmax(0, 1fr) 2.25rem;
   column-gap: 8px;
   align-items: center;
   justify-content: stretch;
