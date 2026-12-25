@@ -15,8 +15,7 @@ export interface Chain {
   explorer: string;
   tokenUrl: string;
   accountUrl: string;
-  gecko: string; // GeckoTerminal's name for it
-  coingecko: string; // CoinGecko's
+  coingecko: string; // CoinGecko's name for it
   evm?: Evm;
 }
 
@@ -29,7 +28,6 @@ export const CHAINS: Record<ChainId, Chain> = {
     explorer: "Solscan",
     tokenUrl: "https://solscan.io/token/",
     accountUrl: "https://solscan.io/account/",
-    gecko: "solana",
     coingecko: "solana",
   },
   bsc: {
@@ -37,7 +35,6 @@ export const CHAINS: Record<ChainId, Chain> = {
     explorer: "BscScan",
     tokenUrl: "https://bscscan.com/token/",
     accountUrl: "https://bscscan.com/address/",
-    gecko: "bsc",
     coingecko: "binance-smart-chain",
     evm: { chainId: 56, usd: "0x55d398326f99059fF775485246999027B3197955", usdDecimals: 18 },
   },
@@ -46,7 +43,6 @@ export const CHAINS: Record<ChainId, Chain> = {
     explorer: "BaseScan",
     tokenUrl: "https://basescan.org/token/",
     accountUrl: "https://basescan.org/address/",
-    gecko: "base",
     coingecko: "base",
     evm: { chainId: 8453, usd: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", usdDecimals: 6 },
   },
@@ -55,7 +51,6 @@ export const CHAINS: Record<ChainId, Chain> = {
     explorer: "Etherscan",
     tokenUrl: "https://etherscan.io/token/",
     accountUrl: "https://etherscan.io/address/",
-    gecko: "eth",
     coingecko: "ethereum",
     evm: { chainId: 1, usd: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", usdDecimals: 6 },
   },
@@ -64,7 +59,6 @@ export const CHAINS: Record<ChainId, Chain> = {
     explorer: "Etherscan",
     tokenUrl: "https://robin.etherscan.io/token/",
     accountUrl: "https://robin.etherscan.io/address/",
-    gecko: "robinhood",
     coingecko: "robinhood",
     evm: { chainId: 4663, usd: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", usdDecimals: 6 },
   },

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { useBench } from "@/lib/solpulse/store";
 import { loadDexFeed } from "@/lib/solpulse/feed";
-import { useWallet, useWalletDiscovery } from "@/lib/solpulse/wallet";
+import { addressFor, useWallet, useWalletDiscovery } from "@/lib/solpulse/wallet";
 import { fill, LangProvider, useI18n } from "@/lib/solpulse/i18n";
 import { ThemeProvider } from "@/lib/solpulse/theme";
 import { SideRail, type NavTab } from "./nav";
@@ -94,7 +94,7 @@ function Bench() {
             onSnipe={(mint) => {
               const wallet = useWallet.getState().current;
               if (!wallet) return;
-              setNotice(useBench.getState().snipe(mint, wallet.address));
+              setNotice(useBench.getState().snipe(mint, addressFor(wallet, mint)));
             }}
             onSimulate={() => {
               setSimulating(true);

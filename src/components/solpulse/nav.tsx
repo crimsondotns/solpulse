@@ -4,7 +4,7 @@ import { Activity, Cat, Check, ChevronDown, PanelLeft, Rss, ScrollText, Settings
 import { askAgent } from "@/lib/solpulse/agent";
 import { swapSolForMint } from "@/lib/solpulse/swap";
 import { splitCoin } from "@/lib/solpulse/chains";
-import { disconnectWallet, useWallet } from "@/lib/solpulse/wallet";
+import { addressFor, disconnectWallet, useWallet } from "@/lib/solpulse/wallet";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { useTheme } from "@/lib/solpulse/theme";
 import { useBench } from "@/lib/solpulse/store";
@@ -241,16 +241,16 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
     })
       .then(async (pick) => {
         if (!liveSwap) {
-          setOrderNote([`${pick.symbol}.`, pick.reason, useBench.getState().snipe(pick.mint, wallet?.address ?? "paper")]);
+          setOrderNote([`${pick.symbol}.`, pick.reason, useBench.getState().snipe(pick.mint, wallet ? addressFor(wallet, pick.mint) : "paper")]);
           return;
         }
-        if (wallet?.wallet.family !== "solana") {
+        if (!wallet?.solana) {
           setOrderNote(["Connect a Solana wallet first."]);
           return;
         }
         setOrderNote(["Asking your wallet…", pick.symbol]);
         const signature = await swapSolForMint({
-          owner: wallet.address,
+          owner: wallet.solana.address,
           mint: pick.mint,
           sol: saved.tradeSizeSol,
           slippagePct: saved.maxSlippagePct,

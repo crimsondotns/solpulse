@@ -1,4 +1,3 @@
-import { CHAINS, splitCoin } from "../lib/solpulse/chains.js";
 import { httpClient, sleep } from "../sources/http.js";
 import type { SolanaRpcClient } from "../sources/solana-rpc.js";
 import { USDC_MINT } from "../types.js";
@@ -108,19 +107,6 @@ export class LiveMarket implements Market {
       this.nextGecko = Date.now() + GECKO_BACKOFF_MS;
     }
     return null;
-  }
-
-  /** Finished 5-minute candles of the last day or so, oldest first; null when the source failed. */
-  async candles5m(id: string, pool: string): Promise<Candle[] | null> {
-    const { chain, address } = splitCoin(id);
-    const url = `https://api.geckoterminal.com/api/v2/networks/${CHAINS[chain].gecko}/pools/${pool}/ohlcv/minute?aggregate=5&limit=300&currency=usd&token=${address}`;
-    const list = await this.ohlcv(url);
-    if (!list?.length) return null;
-    const now = Math.floor(Date.now() / 1000);
-    return list
-      .map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v }))
-      .filter((k) => k.t + 300 <= now && k.c > 0)
-      .sort((a, b) => a.t - b.t);
   }
 
   async solDailyCloses(): Promise<number[] | null> {

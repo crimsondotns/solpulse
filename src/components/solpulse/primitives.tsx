@@ -47,38 +47,44 @@ function ChainBadge({ chain }: { chain: ChainId }) {
   );
 }
 
+const NO_PICTURE = <span className="inline-flex size-7 rounded-full bg-wash" aria-hidden="true" />;
+
+function TokenPicture({ src }: { src: string }) {
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  if (state === "failed") return NO_PICTURE;
+  return (
+    <>
+      {state === "loading" ? (
+        <span className="shimmer absolute inset-0 rounded-full" aria-hidden="true" />
+      ) : null}
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        width={28}
+        height={28}
+        className={`size-7 rounded-full object-cover ${state === "ready" ? "" : "opacity-0"}`}
+        onLoad={() => setState("ready")}
+        onError={() => setState("failed")}
+      />
+    </>
+  );
+}
+
 export function TokenAvatar({ mint }: { symbol: string; mint?: string }) {
   const { chain, address } = splitCoin(mint ?? "");
-  const [failed, setFailed] = useState(false);
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    setFailed(false);
-    setReady(false);
-  }, [mint]);
-  const mark =
-    !mint || failed ? (
-      <span className="inline-flex size-7 rounded-full bg-wash" aria-hidden="true" />
-    ) : (
-      <>
-        {ready ? null : (
-          <span className="shimmer absolute inset-0 rounded-full" aria-hidden="true" />
-        )}
-        <img
-          src={`https://cdn.dexscreener.com/tokens/${chain}/${address}.png`}
-          alt=""
-          loading="lazy"
-          width={28}
-          height={28}
-          className={`size-7 rounded-full object-cover ${ready ? "" : "opacity-0"}`}
-          onLoad={() => setReady(true)}
-          onError={() => setFailed(true)}
-        />
-      </>
-    );
-
+  // The key starts another coin afresh. Resetting in an effect could run after a cached picture had
+  // loaded, and hid it for good.
   return (
     <span className="relative inline-flex size-7 shrink-0">
-      {mark}
+      {mint ? (
+        <TokenPicture
+          key={mint}
+          src={`https://cdn.dexscreener.com/tokens/${chain}/${address}.png`}
+        />
+      ) : (
+        NO_PICTURE
+      )}
       <ChainBadge chain={chain} />
     </span>
   );

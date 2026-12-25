@@ -17,7 +17,7 @@ export function usePaper() {
             : Promise.reject(new Error(res.statusText)),
         )
         // A deployed build can answer this path with a web page, so check what came back.
-        .then((body) => setData(body.stats ? body : "offline"))
+        .then((body) => setData(body.progress ? body : "offline"))
         .catch(() => setData("offline"));
     load();
     const timer = window.setInterval(load, 5_000);
@@ -39,14 +39,17 @@ export function usePaper() {
   if (live) {
     state = !recording
       ? fill(t.bot.stale, { time: when(live.lastSnapshot) })
-      : live.barAt > 0 && !reading
-        ? fill(t.bot.stuck, { time: when(live.barAt) })
-        : live.ready === 0
-          ? fill(t.bot.warming, {
-              have: live.longest,
-              need: live.minBars,
-            })
-          : fill(t.bot.watching, { ready: live.ready, coins: live.coins, time: when(live.barAt) });
+      : live.barAt === 0
+        ? t.bot.starting
+        : !reading
+          ? fill(t.bot.stuck, { time: when(live.barAt) })
+          : live.chartsDown
+            ? t.bot.chartsDown
+            : fill(t.bot.watching, {
+                ready: live.ready,
+                coins: live.coins,
+                time: when(live.barAt),
+              });
   }
   return { live, recording, reading, state };
 }

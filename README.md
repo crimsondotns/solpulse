@@ -57,15 +57,18 @@ Once a minute it records what a price chart does not show for each watched memec
 
 ### 5-minute paper trader (`pnpm paper`)
 
-Runs two rules on paper from what `pnpm flow` records, so both must be running. It covers memecoins on Solana, BNB Chain, Base, Ethereum and Robinhood Chain, at least 3 days old, with $100 a trade at real quotes: Jupiter on Solana, KyberSwap elsewhere, after a GoPlus check that the coin can be sold.
+Trades one rule on paper, day and night, on the Solana memecoins that `pnpm flow` follows, so both must be running. Each trade is $100 at real Jupiter quotes. The rule looks only at finished 5-minute bars and lives in `src/swap/rule.ts`.
 
-| Rule | Buys when | Sells at |
-| --- | --- | --- |
-| 16% drop | Price at least 16% below 4 h ago, liquidity $100k+, 24 h volume $50k+, round trip under 3% | +20%, -20% or 24 h |
-| RSI | RSI14 crosses back above 30 while 1 h is up at least 1% | +30%, -15% or 24 h |
+| | |
+| --- | --- |
+| Which coins | At least 3 days old, $100k liquidity, $50k volume in 24 h, still worth at least half of the price 3 days ago, trades in at least 75% of the bars since then, and at most 3% lost by buying and selling straight back |
+| Buys when | The price fell at least 13% within about 30 minutes, the bar closed at least 30% of the way up from its low, and RSI 7 is under 25 |
+| Sells everything when | RSI 14 reaches 70 with the price up at least 6%, or the price is down 30%, or 3 days have passed |
 
-**Neither rule is proven to make money.** The drop rule failed its final test on old bars, and on EVM chains it averaged -0.04% a trade against +1.04% for random entries (505 trades, 69 coins, 40 days). Each buy is therefore compared with two random coins of the same chain, and each chain needs its own 100 closed trades before a verdict.
+**The rule is not proven to make money.** On old bars it had never seen, it averaged +5.6% a trade after costs (1,299 trades, 141 coins), against -0.5% for random entries. But on the 12 newest coins it lost 5.5% a trade (48 trades), and with the money split over ten slots it was once down 31%. On EVM chains it averaged -0.5% a trade, so only Solana is traded.
 
-A coin needs 49 bars in a row for the drop rule and 100 for the RSI rule. Bars the recorder was not running for are fetched from GeckoTerminal, about 20 coins a minute, so after a restart it takes some 15 minutes to get to every coin.
+Each buy is compared with two random coins bought on the same bar and sold by the same rule. Averages include open trades at their current value, because this rule sells winners sooner than losers. There is no verdict before 100 closed trades from 20 coins and 30 days of running. How it will be judged is fixed in `src/swap/FLOW_PLAN.md`.
 
-No wallet, no transactions. View it in the app (`pnpm dev` on the same machine): trades and scores under Paper log, the chart being read in the Bot office. Results are kept in `data/paper5m.db`.
+The bars come from DEX Screener's own chart feed. It is not a documented API and can change at any time. When it stops answering, the app says so and nothing is bought. The machine has to stay awake: trades held while it slept are marked, because nobody was there to sell them.
+
+No wallet, no transactions. View it in the app (`pnpm dev` on the same machine): trades and scores under Paper log, the chart being read in the Bot office. Results are kept in `data/paper5m.db`. Those of the two rules it replaced are in `data/paper5m-old-rules.db`.

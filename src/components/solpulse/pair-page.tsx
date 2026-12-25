@@ -16,7 +16,7 @@ import { useBench } from "@/lib/solpulse/store";
 import { swapSolForMint } from "@/lib/solpulse/swap";
 import { useTheme } from "@/lib/solpulse/theme";
 import { splitCoin } from "@/lib/solpulse/chains";
-import { familyOf, useWallet } from "@/lib/solpulse/wallet";
+import { addressFor, familyOf, useWallet } from "@/lib/solpulse/wallet";
 import { ConfirmDialog, CopyMintButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
 
 interface PairPageProps {
@@ -220,8 +220,8 @@ function OrderButton({ token, notice, onSnipe, compact }: PairPageProps & { comp
   const connection = useWallet((state) => state.current);
   const onConnect = useWallet((state) => state.openPicker);
   // A real swap of a Solana coin needs a Solana wallet; a paper order only notes an address.
-  const wrongWallet = liveSwap && connection !== null && connection.wallet.family !== "solana";
-  const wallet = wrongWallet ? undefined : connection?.address;
+  const wrongWallet = liveSwap && connection !== null && !connection.solana;
+  const wallet = connection && !wrongWallet ? addressFor(connection, token.mint) : undefined;
   const walletName = connection?.wallet.name ?? t.yourWallet;
   const [confirm, setConfirm] = useState(false);
   const [swapResult, setSwapResult] = useState<string | null>(null);

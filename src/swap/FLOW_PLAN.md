@@ -73,3 +73,40 @@ been opened, none closed.
 - *Example portfolio (`book`):* ten slots, at most 3 new trades a bar, chosen at random.
 - *Prices:* a single broken price between two good ones is removed, as in the backtest.
 
+**Combined rule, added 2026-12-25 at the user's request. On paper it replaces both rules above.**
+The RSI and drop rules were stopped that evening after one closed trade (drop rule, -23.1%). Their
+file was set aside as `data/paper5m-old-rules.db`. Both can still be scored later from `flow.db`.
+
+- *Where it comes from:* EA-Sports' Flush Low entry and Kikuii's check that a coin is still alive,
+  the best pair of the two repositories on bars of 26 Sep to 25 Dec 2026. The code is `rule.ts`.
+- *Buy* on a finished 5-minute bar when all of this holds. Only bars with trades count.
+  - The highest high of the 6 bars before is at least 1.15 times this bar's low (a fall of 13%).
+  - The bar closed at least 30% of its own range above its low, and RSI 7 is under 25.
+  - The price is at least half of what it was 3 days ago, and at most 25% of the 5-minute slots of
+    those 3 days had no trades.
+  - The coin is at least 3 days old and its pool traded $50k in 24 h. On top of the test, as
+    before: liquidity of at least $100k and a real round trip of at most 3%.
+- *Sell everything* on the first finished bar with one of these: the price 30% under the buy; RSI 14
+  at 70 or more with the price at least 6% over the buy; 3 days gone. One open trade a coin.
+- *Solana only.* On EVM coins it averaged -0.5% a trade (144 trades, 29 May to 15 November).
+- *Its test, on bars nobody had looked at,* with the rule and seven marks frozen first: +5.6% a trade
+  after costs (1,299 trades, 69% profitable), +3.9% without the best 3 coins, against -0.5% for
+  random entries under the same checks and exits. But the 12 new coins of the last three months gave
+  -5.5% (48 trades), so it missed two of the seven marks: **not proven**. Split over ten slots it was
+  once down 31% of the starting money.
+- *Bars* are DEX Screener's for the coin's deepest pool, as in the test. Exits compare the real quote
+  now with the real quote at the buy.
+- *Controls:* two random coins for each buy, on the same bar, that pass everything but the fall
+  itself, sold by the same rule.
+- *Averages* include open trades at what they would sell for, because winners are sold within hours
+  while losers can be held for 3 days. A coin just sold is not bought again on that bar or the next.
+- *Verdict:* once. The cutoff is the moment there are 100 closed trades from 20 coins and the trader
+  has run for 30 days, counted in bars it really judged. Then wait until every trade opened before the
+  cutoff has closed, and use exactly those trades, for the rule and the controls alike.
+- *Marks,* the same as in the test: mean above 0 with t of at least 2 over 3-day blocks; above 0
+  without the best 3 coins and without the best 3 days; at least 2 points above the controls bought on
+  the same bars. The 95% interval of the mean is resampled by coin. If the mean is below 0, the rule
+  goes.
+- *Reported beside it:* signals that were not bought and why (no answer, no route, too costly, too
+  late); the result with and without trades held over bars nobody judged; coins 3 to 7 days old on
+  their own. No real money before the verdict.

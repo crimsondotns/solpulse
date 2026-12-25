@@ -1,219 +1,23 @@
-// Forward paper test of two 5-minute rules on every chain, fed by the flow recorder's snapshots.
+// Forward paper test of the 5-minute rule in rule.ts, on Solana memecoins.
 // Entries and exits are priced with real $100 quotes (quoter.ts). No wallet, no transactions.
-// The rules are the ones written in FLOW_PLAN.md: changing one restarts its experiment.
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { CHAIN_IDS, splitCoin, type ChainId } from "../lib/solpulse/chains.js";
 import type { Quoter } from "./quoter.js";
-import { FEE_USD, STAKE_USD, STOP_PCT, TAKE_PROFIT_PCT } from "./signals.js";
+import { BAR_SEC, exit, type Chart, type Reading, type VERDICT } from "./rule.js";
+import { STAKE_USD } from "./signals.js";
 import type { TokenSocial } from "../lib/solpulse/types.js";
 
-export const BAR_SEC = 300;
-// RSI from fewer bars disagrees with the backtest: 48 bars matched 28 of its 32 signals, 100 matched 31.
-export const MIN_BARS = 100;
-export const MAX_SAMPLE_AGE_SEC = 90;
-export const NO_ROUTE_STRIKES = 30; // one a minute
-export const LATE_SEC = 300; // an exit found after this long without a quote is flagged
-export const MAX_EMPTY_BARS = 3; // a longer gap starts the series again
-export const HOLD_SEC = 86_400;
-export const MIN_LIQUIDITY_USD = 20_000;
-export const CONTROLS = 2;
-export const MIN_AGE_DAYS = 3;
+const NO_ROUTE_BARS = 6; // half an hour of answers that say it cannot be sold
+const LATE_SEC = 300; // the test bought one bar later; after that the price is not the signal's
+const MAX_COST_PCT = 3; // buying and selling straight back, fees included
+const CONTROLS = 2; // random coins bought beside each of the rule's, to compare it with
+const CONTROL_TRIES = 6;
+const BOOK_SLOTS = 10; // the example portfolio: a tenth of the money in each trade
+const BOOK_PER_BAR = 3; // coins fall together, so it never fills up on a single bar
 
-export const DROP_BARS = 48; // 4 hours
-export const DROP_PCT = -16;
-export const DROP_MIN_LIQUIDITY_USD = 100_000;
-export const DROP_MIN_VOLUME_USD = 50_000; // over 24 h
-export const MAX_COST_PCT = 3; // buying and selling straight back, fees included
-export const CONTROL_TRIES = 6;
-export const BOOK_SLOTS = 10; // the example portfolio: a tenth of the money in each trade
-export const BOOK_PER_BAR = 3; // dumps come together, so it never fills up on a single one
-
-export type Group = "RULE" | "RANDOM" | "DROP" | "DROP_RANDOM";
-
-interface Rule {
-  grp: Group;
-  control: Group; // random coins bought beside it, with the same exits and checks
-  fires: (r: Reading) => boolean;
-  pool: (r: Reading) => boolean; // coins a control may be picked from
-  targetPct: number;
-  stopPct: number;
-  maxCostPct: number;
-}
-
-/** DROP was chosen on old bars and failed its own final test (FLOW_PLAN.md). RULE is the one before it. */
-export const RULES: Rule[] = [
-  {
-    grp: "DROP",
-    control: "DROP_RANDOM",
-    fires: (r) => r.dropSignal,
-    pool: (r) => r.dropPool,
-    targetPct: 20,
-    stopPct: -20,
-    maxCostPct: MAX_COST_PCT,
-  },
-  {
-    grp: "RULE",
-    control: "RANDOM",
-    fires: (r) => r.signal,
-    pool: (r) => r.up,
-    targetPct: TAKE_PROFIT_PCT,
-    stopPct: STOP_PCT,
-    maxCostPct: Infinity,
-  },
-];
-const ruleOf = (grp: Group) => RULES.find((r) => r.grp === grp || r.control === grp)!;
-
-export interface Sample {
-  t: number;
-  usdPrice: number | null;
-  liquidity: number | null;
-  buyVolume: number | null;
-  sellVolume: number | null;
-  // EVM sources count trades but do not split volume by side.
-  numBuys?: number | null;
-  numSells?: number | null;
-  volume24h?: number | null;
-}
-
-export interface Reading {
-  mint: string; // see chains.ts: "bsc:0x…" outside Solana
-  symbol: string;
-  source: string; // why the recorder watches it: "picked" coins were chosen by the user
-  bars: number;
-  rsi: number | null;
-  change1hPct: number | null;
-  up: boolean; // passes the 1 h filter and is tradable, so it can also be a random control
-  signal: boolean;
-  change4hPct: number | null;
-  liquidity: number | null;
-  volume24h: number | null;
-  dropPool: boolean; // big and active enough for the drop rule
-  dropSignal: boolean;
-  unsure?: boolean; // no list says whether it is a memecoin
-  warm?: number; // bars behind it taken from past candles, not the recorder
-  ageDays?: number | null; // since the coin's first pool; null when unknown
-}
-
-/** Wilder RSI(14), seeded the same way as the backtest. */
-export function rsi(closes: number[], n = 14): number[] {
-  let gain = 0;
-  let loss = 0;
-  return closes.map((c, i) => {
-    if (i === 0) return 50;
-    const d = c - closes[i - 1];
-    gain = (gain * (n - 1) + Math.max(d, 0)) / n;
-    loss = (loss * (n - 1) + Math.max(-d, 0)) / n;
-    return loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
-  });
-}
-
-/**
- * 5-minute closes up to the bar that ends at `barEnd`, from one-minute samples in time order.
- * Empty when that last bar has no sample of its own: a filled-in price is not a signal.
- */
-export function closes(samples: Sample[], barEnd: number): number[] {
-  const last = new Map<number, number>();
-  for (const s of samples)
-    if (s.t < barEnd && s.usdPrice) last.set(Math.floor(s.t / BAR_SEC), s.usdPrice);
-  const end = barEnd / BAR_SEC - 1;
-  if (!last.has(end)) return [];
-  let out: number[] = [];
-  let empty = 0;
-  for (let b = Math.min(...last.keys()); b <= end; b++) {
-    const price = last.get(b);
-    if (price === undefined) {
-      empty++;
-      continue;
-    }
-    if (empty > MAX_EMPTY_BARS) out = [];
-    else for (; empty > 0; empty--) out.push(out[out.length - 1]);
-    empty = 0;
-    out.push(price);
-  }
-  // One broken price between two good ones, removed the same way as in the backtest.
-  for (let i = 1; i < out.length - 1; i++) {
-    const before = out[i] / out[i - 1];
-    const after = out[i + 1] / out[i];
-    if ((before > 1.6 && after < 0.7) || (before < 0.6 && after > 1.5)) out[i] = out[i - 1];
-  }
-  return out;
-}
-
-export function read(
-  mint: string,
-  symbol: string,
-  source: string,
-  samples: Sample[],
-  barEnd: number,
-): Reading {
-  const c = closes(samples, barEnd);
-  const n = c.length;
-  const r = rsi(c);
-  const latest = samples.filter((s) => s.t < barEnd).at(-1);
-  const since = (bars: number) => (n > bars ? (c[n - 1] / c[n - 1 - bars] - 1) * 100 : null);
-  const change4hPct = since(DROP_BARS);
-  const liquidity = latest?.liquidity ?? null;
-  const volume24h = latest?.volume24h ?? null;
-  const trading =
-    latest !== undefined &&
-    barEnd - latest.t <= MAX_SAMPLE_AGE_SEC &&
-    (latest.buyVolume ?? 0) +
-      (latest.sellVolume ?? 0) +
-      (latest.numBuys ?? 0) +
-      (latest.numSells ?? 0) >
-      0;
-  const up =
-    n >= MIN_BARS &&
-    trading &&
-    (liquidity ?? 0) >= MIN_LIQUIDITY_USD &&
-    c[n - 1] >= c[n - 13] * 1.01;
-  const dropPool =
-    change4hPct !== null &&
-    trading &&
-    (liquidity ?? 0) >= DROP_MIN_LIQUIDITY_USD &&
-    (volume24h ?? 0) >= DROP_MIN_VOLUME_USD;
-  return {
-    mint,
-    symbol,
-    source,
-    bars: n,
-    rsi: n >= MIN_BARS ? r[n - 1] : null,
-    change1hPct: since(12),
-    up,
-    signal: up && r[n - 1] >= 30 && r[n - 2] < 30,
-    change4hPct,
-    liquidity,
-    volume24h,
-    dropPool,
-    dropSignal: dropPool && change4hPct <= DROP_PCT,
-  };
-}
-
-/** The user only trades coins at least this old. An unknown age does not pass. */
-export function ofAge(reading: Reading, bornSec: number | undefined, barEnd: number): Reading {
-  const ageDays = bornSec ? (barEnd - bornSec) / 86_400 : null;
-  const old = ageDays !== null && ageDays >= MIN_AGE_DAYS;
-  return {
-    ...reading,
-    ageDays,
-    up: reading.up && old,
-    signal: reading.signal && old,
-    dropPool: reading.dropPool && old,
-    dropSignal: reading.dropSignal && old,
-  };
-}
-
-export const CHART_BARS = 60;
-
-/** What the office wall draws for one coin: its reading plus the bars behind it. */
-export interface Chart extends Reading {
-  candles: { o: number; h: number; l: number; c: number }[];
-  rsiLine: (number | null)[];
-  target: number | null; // the price the 1 h filter needs
-  dropLine: number | null; // the price the drop rule buys at
-}
+/** RANDOM coins pass the same checks except the fall itself, and are sold the same way. */
+export type Group = "RULE" | "RANDOM";
 
 /** Who the coin is and what it costs now, from the recorder's latest data. */
 export interface Profile {
@@ -238,32 +42,11 @@ export function socialsOf(
   });
 }
 
-/** Candles come from one sample a minute, so their wicks are shorter than an exchange's. */
-export function chart(reading: Reading, samples: Sample[], barEnd: number): Chart {
-  const c = closes(samples, barEnd);
-  const from = Math.max(0, c.length - CHART_BARS);
-  const buckets = new Map<number, number[]>();
-  for (const s of samples) {
-    if (s.t >= barEnd || !s.usdPrice) continue;
-    const b = Math.floor(s.t / BAR_SEC);
-    buckets.set(b, [...(buckets.get(b) ?? []), s.usdPrice]);
-  }
-  const candles = c.slice(from).map((close, i) => {
-    const prices = buckets.get(barEnd / BAR_SEC - c.length + from + i) ?? [close];
-    return { o: prices[0], h: Math.max(...prices), l: Math.min(...prices), c: close };
-  });
-  const r = rsi(c);
-  return {
-    ...reading,
-    candles,
-    rsiLine: r.slice(from).map((v, i) => (from + i < 14 ? null : v)),
-    target: c.length > 12 ? c[c.length - 13] * 1.01 : null,
-    dropLine: c.length > DROP_BARS ? c[c.length - 1 - DROP_BARS] * (1 + DROP_PCT / 100) : null,
-  };
-}
-
-// Not bought: "missed" got no answer, "untradable" has no route or is a trap, "costly" costs too much.
-export type Status = "open" | "win" | "loss" | "time" | "rug" | "untradable" | "missed" | "costly";
+// Not bought: "missed" got no answer, "untradable" has no route, "costly" costs too much to trade,
+// "late" was found too long after its bar.
+export type Status =
+  "open" | "rsi" | "stop" | "time" | "rug" | "missed" | "untradable" | "costly" | "late";
+const NOT_BOUGHT: Status[] = ["missed", "untradable", "costly", "late"];
 
 export interface Trade {
   id: number;
@@ -271,21 +54,21 @@ export interface Trade {
   mint: string;
   symbol: string;
   source: string;
-  barT: number;
+  barT: number; // when the bar it was bought on ended
   loggedAt: number;
+  price: number; // that bar's close
+  ageDays: number; // of the coin: 3 to 7 days old is reported on its own
   tokensRaw: string;
   roundTripPct: number;
-  markPct: number;
-  status: Status;
-  strikes: number;
-  seenAt: number; // last time it could be priced
-  late: number; // 1: closed after a stretch with no quote, so not at the barrier
-  closedAt: number | null;
-  pnlPct: number | null;
-  warmBars: number; // how much of the RSI history at entry came from past candles
   feeUsd: number; // network fees of the buy and the sell
   unsure: number; // 1: no list says whether it is a memecoin
   book: number; // 1: also taken by the example portfolio
+  markPct: number; // result after costs: final once closed, until then what it would sell for
+  status: Status;
+  strikes: number; // bars in a row on which it had no route
+  judgedBar: number; // end of the last bar it was judged on
+  missedBars: number; // bars it was held but not judged on, because the bot or a source was down
+  closedAt: number | null;
 }
 
 export class PaperStore {
@@ -298,37 +81,25 @@ export class PaperStore {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS trades (
         id INTEGER PRIMARY KEY AUTOINCREMENT, grp TEXT NOT NULL, mint TEXT NOT NULL, symbol TEXT NOT NULL, source TEXT NOT NULL,
-        barT INTEGER NOT NULL, loggedAt INTEGER NOT NULL, tokensRaw TEXT NOT NULL, roundTripPct REAL NOT NULL,
+        barT INTEGER NOT NULL, loggedAt INTEGER NOT NULL, price REAL NOT NULL, ageDays REAL NOT NULL,
+        tokensRaw TEXT NOT NULL, roundTripPct REAL NOT NULL, feeUsd REAL NOT NULL, unsure INTEGER NOT NULL, book INTEGER NOT NULL,
         markPct REAL NOT NULL, status TEXT NOT NULL, strikes INTEGER NOT NULL DEFAULT 0,
-        seenAt INTEGER NOT NULL, late INTEGER NOT NULL DEFAULT 0, closedAt INTEGER, pnlPct REAL,
+        judgedBar INTEGER NOT NULL, missedBars INTEGER NOT NULL DEFAULT 0, closedAt INTEGER,
         UNIQUE (grp, mint, barT)
       );
+      -- Bars the rule was run on, to know how many days it really ran.
+      CREATE TABLE IF NOT EXISTS bars (t INTEGER PRIMARY KEY, ready INTEGER NOT NULL);
     `);
-    const columns = this.db.prepare("PRAGMA table_info(trades)").all() as { name: string }[];
-    for (const [name, type] of [
-      ["warmBars", "INTEGER NOT NULL DEFAULT 0"],
-      ["feeUsd", `REAL NOT NULL DEFAULT ${2 * FEE_USD}`],
-      ["unsure", "INTEGER NOT NULL DEFAULT 0"],
-      ["book", "INTEGER NOT NULL DEFAULT 0"],
-    ])
-      if (!columns.some((c) => c.name === name))
-        this.db.exec(`ALTER TABLE trades ADD COLUMN ${name} ${type}`);
   }
 
-  isOpen(grp: Group, mint: string): boolean {
+  /** Held, already decided on this bar, or sold so recently that the test still counted it as held. */
+  busy(grp: Group, mint: string, barT: number): boolean {
     return (
       this.db
-        .prepare("SELECT 1 FROM trades WHERE grp = ? AND mint = ? AND status = 'open'")
-        .get(grp, mint) !== undefined
-    );
-  }
-
-  /** A coin that could not be bought keeps signalling every bar: once a day is enough to note it. */
-  noted(grp: Group, mint: string, status: Status, since: number): boolean {
-    return (
-      this.db
-        .prepare("SELECT 1 FROM trades WHERE grp = ? AND mint = ? AND status = ? AND loggedAt > ?")
-        .get(grp, mint, status, since) !== undefined
+        .prepare(
+          "SELECT 1 FROM trades WHERE grp = ? AND mint = ? AND (status = 'open' OR barT = ? OR closedAt >= ?)",
+        )
+        .get(grp, mint, barT, barT - BAR_SEC) !== undefined
     );
   }
 
@@ -340,35 +111,30 @@ export class PaperStore {
     ).n;
   }
 
-  add(t: Omit<Trade, "id" | "strikes" | "seenAt" | "late" | "closedAt" | "pnlPct">): void {
+  add(t: Omit<Trade, "id" | "strikes" | "judgedBar" | "missedBars" | "closedAt">): void {
     this.db
       .prepare(
-        `INSERT OR IGNORE INTO trades (grp, mint, symbol, source, barT, loggedAt, tokensRaw, roundTripPct, markPct, status, seenAt, warmBars, feeUsd, unsure, book)
-         VALUES (@grp, @mint, @symbol, @source, @barT, @loggedAt, @tokensRaw, @roundTripPct, @markPct, @status, @loggedAt, @warmBars, @feeUsd, @unsure, @book)`,
+        `INSERT INTO trades (grp, mint, symbol, source, barT, loggedAt, price, ageDays, tokensRaw, roundTripPct, feeUsd, unsure, book, markPct, status, judgedBar)
+         VALUES (@grp, @mint, @symbol, @source, @barT, @loggedAt, @price, @ageDays, @tokensRaw, @roundTripPct, @feeUsd, @unsure, @book, @markPct, @status, @barT)`,
       )
       .run(t);
+  }
+
+  update(id: number, change: Partial<Trade>): void {
+    const set = Object.keys(change).map((key) => `${key} = @${key}`);
+    this.db.prepare(`UPDATE trades SET ${set.join(", ")} WHERE id = @id`).run({ ...change, id });
   }
 
   trades(): Trade[] {
     return this.db.prepare("SELECT * FROM trades ORDER BY loggedAt DESC, id DESC").all() as Trade[];
   }
 
-  mark(id: number, markPct: number, seenAt: number): void {
-    this.db
-      .prepare("UPDATE trades SET markPct = ?, strikes = 0, seenAt = ? WHERE id = ?")
-      .run(markPct, seenAt, id);
+  ran(barEnd: number, ready: number): void {
+    this.db.prepare("INSERT OR REPLACE INTO bars VALUES (?, ?)").run(barEnd, ready);
   }
 
-  strike(id: number, strikes: number): void {
-    this.db.prepare("UPDATE trades SET strikes = ? WHERE id = ?").run(strikes, id);
-  }
-
-  close(id: number, status: Status, pnlPct: number, now: number, late = false): void {
-    this.db
-      .prepare(
-        "UPDATE trades SET status = ?, markPct = ?, pnlPct = ?, closedAt = ?, late = ? WHERE id = ?",
-      )
-      .run(status, pnlPct, pnlPct, now, late ? 1 : 0, id);
+  barsRun(): number {
+    return (this.db.prepare("SELECT COUNT(*) n FROM bars").get() as { n: number }).n;
   }
 
   shutdown(): void {
@@ -381,137 +147,122 @@ export class PaperTrader {
     private readonly quoter: Quoter,
     private readonly store: PaperStore,
     private readonly log: (msg: string) => void = console.log,
+    private readonly clock: () => number = () => Math.floor(Date.now() / 1000),
     private readonly random: () => number = Math.random,
   ) {}
 
-  /** Buys every coin that signalled on this bar, each with random coins of its chain to compare with. */
-  async enter(readings: Reading[], barT: number, now: number): Promise<void> {
-    for (const rule of RULES) {
-      // In random order, so the example portfolio does not favour whichever coin is listed first.
-      const signals = readings.filter((r) => rule.fires(r) && !this.store.isOpen(rule.grp, r.mint));
-      let booked = 0;
-      while (signals.length) {
-        const r = this.draw(signals);
-        const book =
-          rule.grp === "DROP" && booked < BOOK_PER_BAR && this.store.bookOpen() < BOOK_SLOTS;
-        if (!(await this.buy(rule, rule.grp, r, barT, now, book))) continue;
-        if (book) booked++;
-        const { chain } = splitCoin(r.mint);
-        const pool = readings.filter(
-          (x) =>
-            rule.pool(x) &&
-            x.mint !== r.mint &&
-            splitCoin(x.mint).chain === chain &&
-            !this.store.isOpen(rule.control, x.mint),
-        );
-        let controls = 0;
-        for (let n = 0; n < CONTROL_TRIES && controls < CONTROLS && pool.length; n++)
-          if (await this.buy(rule, rule.control, this.draw(pool), barT, now, false)) controls++;
-        if (controls < CONTROLS)
-          this.log(`[paper] only ${controls} coin(s) to compare ${r.symbol} against`);
-      }
+  /** Buys every coin that signalled on the bar that ended at `barEnd`. */
+  async enter(readings: Reading[], barEnd: number): Promise<void> {
+    // In random order, so the example portfolio does not favour whichever coin is listed first.
+    const signals = readings.filter((r) => r.signal && !this.store.busy("RULE", r.mint, barEnd));
+    let booked = 0;
+    while (signals.length) {
+      const book = booked < BOOK_PER_BAR && this.store.bookOpen() < BOOK_SLOTS;
+      if ((await this.buy("RULE", this.draw(signals), barEnd, book)) && book) booked++;
     }
+  }
+
+  /** Buys two random coins for each one the rule bought on this bar. They can wait, the rule cannot. */
+  async compare(readings: Reading[], barEnd: number): Promise<void> {
+    const here = this.store
+      .trades()
+      .filter((t) => t.barT === barEnd && !NOT_BOUGHT.includes(t.status));
+    const rule = here.filter((t) => t.grp === "RULE").length;
+    let missing = rule * CONTROLS - (here.length - rule);
+    const pool = readings.filter(
+      (r) => r.pool && !r.signal && !this.store.busy("RANDOM", r.mint, barEnd),
+    );
+    for (let tries = rule * CONTROL_TRIES; missing > 0 && tries > 0 && pool.length; tries--)
+      if (await this.buy("RANDOM", this.draw(pool), barEnd, false)) missing--;
+    if (missing > 0) this.log(`[paper] ${missing} random coin(s) short on this bar`);
   }
 
   private draw(from: Reading[]): Reading {
     return from.splice(Math.floor(this.random() * from.length), 1)[0];
   }
 
-  /** True when it was bought. A rule's coin that could not be is noted; a control's is just replaced. */
-  private async buy(
-    rule: Rule,
-    grp: Group,
-    r: Reading,
-    barT: number,
-    now: number,
-    book: boolean,
-  ): Promise<boolean> {
-    const bought = await this.quoter.buy(r.mint, BigInt(STAKE_USD * 1_000_000));
+  /** True when it was bought. A rule's coin that could not be is noted; a random one is replaced. */
+  private async buy(grp: Group, r: Reading, barEnd: number, book: boolean): Promise<boolean> {
+    const late = this.clock() - barEnd > LATE_SEC;
+    const bought = late ? null : await this.quoter.buy(r.mint, BigInt(STAKE_USD * 1_000_000));
     const sold = bought?.out ? await this.quoter.sell(r.mint, bought.out) : bought;
     const feeUsd = (bought?.feeUsd ?? 0) + (sold?.feeUsd ?? 0);
     const tradable = bought !== null && sold !== null && bought.out > 0n && sold.out > 0n;
     const mark = tradable ? pnl(sold.out, feeUsd) : 0;
-    const status: Status =
-      bought === null || sold === null
+    const status: Status = late
+      ? "late"
+      : bought === null || sold === null
         ? "missed"
         : !tradable
           ? "untradable"
-          : -mark > rule.maxCostPct
+          : -mark > MAX_COST_PCT
             ? "costly"
             : "open";
-    if (status !== "open") {
-      if (grp === rule.control || this.store.noted(grp, r.mint, status, now - HOLD_SEC))
-        return false;
-    }
+    if (grp === "RANDOM" && status !== "open") return false;
     this.store.add({
       grp,
       mint: r.mint,
       symbol: r.symbol,
       source: r.source,
-      barT,
-      loggedAt: now,
-      warmBars: r.warm ?? 0,
+      barT: barEnd,
+      loggedAt: this.clock(),
+      price: r.price,
+      ageDays: r.ageDays ?? 0,
       tokensRaw: (bought?.out ?? 0n).toString(),
       roundTripPct: tradable ? (1 - Number(sold.out) / 1_000_000 / STAKE_USD) * 100 : 0,
-      markPct: mark,
-      status,
       feeUsd,
       unsure: r.unsure ? 1 : 0,
       book: book && status === "open" ? 1 : 0,
+      markPct: mark,
+      status,
     });
     this.log(`[paper] ${grp} ${status === "open" ? "buy" : status} ${r.mint} ${r.symbol}`);
     return status === "open";
   }
 
-  /** Jupiter and the EVM sources have separate limits, so neither waits for the other. */
-  async poll(now: number): Promise<void> {
-    const open = this.store.trades().filter((t) => t.status === "open");
-    const solana = open.filter((t) => splitCoin(t.mint).chain === "solana");
-    const evm = open.filter((t) => splitCoin(t.mint).chain !== "solana");
-    const unanswered = (await Promise.all([this.price(solana, now), this.price(evm, now)])).reduce(
-      (a, b) => a + b,
-    );
-    if (unanswered) this.log(`[paper] ${unanswered} of ${open.length} sell quotes unanswered`);
-  }
-
   /**
-   * Asks what each open trade would sell for right now, and closes the ones that are done.
-   * The target and stop are moves in the coin's price, as in the backtest; the result recorded is
-   * what $100 really came back as, after the spread, price impact, token taxes and fees.
-   * Returns how many got no answer.
+   * Judges every open trade once on the bar that ended at `barEnd`: as in the backtest, one is sold
+   * on a finished bar and never on a price in between. `rsi14` holds each coin's RSI on that bar,
+   * null when nobody traded in it. A coin whose chart could not be read is missing.
+   *
+   * The rule looks at the move in the coin's price. The result recorded is what $100 really came
+   * back as, after the spread, price impact, token taxes and fees.
+   *
+   * Called again for the same bar, it asks only about trades whose quote was not answered.
    */
-  private async price(trades: Trade[], now: number): Promise<number> {
+  async judge(barEnd: number, rsi14: Map<string, number | null>): Promise<void> {
+    const due = this.store.trades().filter((t) => t.status === "open" && t.judgedBar < barEnd);
     let unanswered = 0;
-    for (const t of trades) {
+    for (const t of due) {
       const quote = await this.quoter.sell(t.mint, BigInt(t.tokensRaw));
       if (quote === null) {
         unanswered++; // rate limit or outage: says nothing about the coin
         continue;
       }
-      const late = now - t.seenAt > LATE_SEC;
-      if (quote.out === 0n) {
-        if (t.strikes + 1 >= NO_ROUTE_STRIKES) this.store.close(t.id, "rug", -100, now, late);
-        else this.store.strike(t.id, t.strikes + 1);
-        continue;
-      }
-      const rule = ruleOf(t.grp);
-      const value = pnl(quote.out, t.feeUsd);
-      const move =
-        (Number(quote.out) / 1_000_000 / (STAKE_USD * (1 - t.roundTripPct / 100)) - 1) * 100;
-      const status =
-        move >= rule.targetPct
-          ? "win"
-          : move <= rule.stopPct
-            ? "loss"
-            : now - t.loggedAt >= HOLD_SEC
-              ? "time"
-              : null;
-      if (status) {
-        this.store.close(t.id, status, value, now, late);
-        this.log(`[paper] ${t.grp} sell ${t.symbol} ${value.toFixed(1)}%${late ? " (late)" : ""}`);
-      } else this.store.mark(t.id, value, now);
+      const skipped = (barEnd - t.judgedBar) / BAR_SEC - 1 + (rsi14.has(t.mint) ? 0 : 1);
+
+      const now = this.clock();
+      const strikes = quote.out === 0n ? t.strikes + 1 : 0;
+      const paid = STAKE_USD * (1 - t.roundTripPct / 100);
+      const move = (Number(quote.out) / 1_000_000 / paid - 1) * 100;
+      const why: Status | null = strikes
+        ? strikes < NO_ROUTE_BARS
+          ? null
+          : "rug"
+        : exit(move, rsi14.get(t.mint) ?? null, now - t.loggedAt);
+      // Without a route the last result stands, until it is called a rug.
+      const markPct = why === "rug" ? -100 : strikes ? t.markPct : pnl(quote.out, t.feeUsd);
+
+      this.store.update(t.id, {
+        judgedBar: barEnd,
+        missedBars: t.missedBars + skipped,
+        strikes,
+        markPct,
+        ...(why && { status: why, closedAt: now }),
+      });
+      if (why) this.log(`[paper] ${t.grp} sell ${t.symbol} ${markPct.toFixed(1)}% (${why})`);
     }
-    return unanswered;
+    if (unanswered) this.log(`[paper] ${unanswered} of ${due.length} sell quotes unanswered`);
   }
 }
 
@@ -520,29 +271,40 @@ function pnl(out: bigint, feeUsd: number): number {
   return ((Number(out) / 1_000_000 - feeUsd) / STAKE_USD - 1) * 100;
 }
 
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+/**
+ * Averages take open trades at what they would sell for now. Winners are sold within hours and losers
+ * can be held for days, so the closed trades alone look better than the rule is.
+ */
 export function stats(trades: Trade[], grp: Group) {
   const mine = trades.filter((t) => t.grp === grp);
-  const done = mine.flatMap((t) => (t.pnlPct === null ? [] : [t.pnlPct])).sort((a, b) => b - a);
-  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const held = mine.filter((t) => !NOT_BOUGHT.includes(t.status));
+  const closed = held.filter((t) => t.status !== "open");
+  const results = held.map((t) => t.markPct).sort((a, b) => b - a);
   return {
-    open: mine.filter((t) => t.status === "open").length,
-    closed: done.length,
-    late: mine.filter((t) => t.late).length,
-    missed: mine.filter((t) => ["missed", "untradable", "costly"].includes(t.status)).length,
-    wins: done.filter((v) => v > 0).length,
-    mean: mean(done),
-    meanWithoutBest3: mean(done.slice(3)),
+    open: held.length - closed.length,
+    closed: closed.length,
+    wins: closed.filter((t) => t.markPct > 0).length,
+    mean: mean(results),
+    meanClosed: mean(closed.map((t) => t.markPct)),
+    meanWithoutBest3: mean(results.slice(3)),
+    notBought: mine.length - held.length,
+    unwatched: held.filter((t) => t.missedBars > 0).length,
   };
 }
 
-/** The drop rule as one portfolio: a tenth of the money in each trade it had room for. */
-export function book(trades: Trade[]): { closed: number; resultPct: number; worstFallPct: number } {
+/**
+ * The rule as one portfolio: a tenth of the money in each trade it had room for. Open trades count at
+ * what they would sell for now.
+ */
+export function book(trades: Trade[]): { trades: number; resultPct: number; worstFallPct: number } {
   const mine = trades.filter((t) => t.book);
   const events = mine.flatMap((t) => [
     { at: t.loggedAt, t, buy: true },
-    ...(t.closedAt === null ? [] : [{ at: t.closedAt, t, buy: false }]),
+    { at: t.closedAt ?? Infinity, t, buy: false },
   ]);
-  events.sort((a, b) => a.at - b.at || Number(a.buy) - Number(b.buy));
+  events.sort((a, b) => (a.at === b.at ? Number(a.buy) - Number(b.buy) : a.at - b.at));
   const size = new Map<number, number>();
   let money = 1;
   let peak = 1;
@@ -552,47 +314,35 @@ export function book(trades: Trade[]): { closed: number; resultPct: number; wors
       size.set(t.id, money / BOOK_SLOTS);
       continue;
     }
-    money += (size.get(t.id) ?? 0) * ((t.pnlPct ?? 0) / 100);
+    money += size.get(t.id)! * (t.markPct / 100);
     peak = Math.max(peak, money);
     worst = Math.min(worst, money / peak - 1);
   }
+  return { trades: mine.length, resultPct: (money - 1) * 100, worstFallPct: worst * 100 };
+}
+
+/** How much of what VERDICT asks for has been collected. Days are days it really ran. */
+export function progress(trades: Trade[], barsRun: number): typeof VERDICT {
+  const done = trades.filter((t) => t.grp === "RULE" && t.closedAt !== null);
   return {
-    closed: size.size - mine.filter((t) => t.closedAt === null).length,
-    resultPct: (money - 1) * 100,
-    worstFallPct: worst * 100,
+    trades: done.length,
+    coins: new Set(done.map((t) => t.mint)).size,
+    days: Math.floor((barsRun * BAR_SEC) / 86_400),
   };
 }
 
-/** What `pnpm paper` serves and the app's 5m bot page draws. */
+/** What `pnpm paper` serves and the app's Paper log and Bot office draw. */
 export interface PaperSnapshot {
   now: number;
   lastSnapshot: number;
   barAt: number;
-  minBars: number;
-  coins: number;
-  ready: number;
-  longest: number;
-  near: Reading[]; // furthest down over 4 h, of the coins the drop rule may buy
+  coins: number; // Solana memecoins the recorder follows
+  ready: number; // of those, the ones the rule may buy as soon as they fall
+  chartsDown: boolean; // DEX Screener's bars could not be read
+  near: Reading[]; // furthest down, of the coins the rule may buy
   charts: (Chart & { profile: Profile })[];
   stats: Record<Group, ReturnType<typeof stats>>;
-  /** The drop rule chain by chain: only Solana's old bars were behind it. */
-  chains: { chain: ChainId; rule: ReturnType<typeof stats>; random: ReturnType<typeof stats> }[];
+  progress: typeof VERDICT;
   book: ReturnType<typeof book>;
   trades: Trade[];
-}
-
-export function scores(trades: Trade[]): Pick<PaperSnapshot, "stats" | "chains" | "book"> {
-  return {
-    stats: {
-      DROP: stats(trades, "DROP"),
-      DROP_RANDOM: stats(trades, "DROP_RANDOM"),
-      RULE: stats(trades, "RULE"),
-      RANDOM: stats(trades, "RANDOM"),
-    },
-    chains: CHAIN_IDS.map((chain) => {
-      const here = trades.filter((t) => splitCoin(t.mint).chain === chain);
-      return { chain, rule: stats(here, "DROP"), random: stats(here, "DROP_RANDOM") };
-    }),
-    book: book(trades),
-  };
 }

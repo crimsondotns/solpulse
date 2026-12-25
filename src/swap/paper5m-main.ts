@@ -1,5 +1,5 @@
-// pnpm paper: trades the 5-minute rules on paper from what `pnpm flow` records.
-// The app's office page draws it; this process only answers /data.
+// pnpm paper: trades the 5-minute rule on paper. `pnpm flow` says which coins to follow and how deep
+// their pools are, DEX Screener gives the bars. The app's pages draw it: this only answers /data.
 import { createServer } from "node:http";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -7,34 +7,38 @@ import Database from "better-sqlite3";
 import { loadConfig } from "../config.js";
 import { sleep } from "../sources/http.js";
 import { SolanaRpcClient } from "../sources/solana-rpc.js";
+import { BarFeed } from "./bars.js";
 import { LiveMarket } from "./market.js";
 import {
-  BAR_SEC,
-  DROP_BARS,
-  MIN_BARS,
   PaperStore,
   PaperTrader,
-  chart,
-  ofAge,
-  read,
-  scores,
+  book,
+  progress,
   socialsOf,
-  type Chart,
+  stats,
   type PaperSnapshot,
   type Profile,
-  type Reading,
-  type Sample,
 } from "./paper5m.js";
-import { splitCoin } from "../lib/solpulse/chains.js";
 import { LiveQuoter } from "./quoter.js";
+import {
+  BAR_SEC,
+  MIN_AGE_DAYS,
+  MIN_LIQUIDITY_USD,
+  MIN_VOLUME_USD,
+  chart,
+  read,
+  type Chart,
+  type Coin,
+  type Reading,
+} from "./rule.js";
 import type { Candle } from "./strategy.js";
-import { withWarmup } from "./warmup.js";
 
 const PORT = Number(process.env.PAPER_PORT || 8790);
 const TICK_MS = 15_000;
-const POLL_SEC = 60;
-const LATE_SEC = 240; // older than this and the price is no longer the signal's
-const WARMUP_RETRY_SEC = 900;
+const SETTLE_SEC = 10; // a finished bar was final in the feed within 2 seconds
+const STALE_SEC = 180; // the recorder writes once a minute
+const READERS = 6;
+const WALL = 5; // coins the office takes turns to draw
 
 const at = (file: string) => path.resolve(process.cwd(), file);
 const config = loadConfig();
@@ -49,51 +53,11 @@ const market = new LiveMarket(
   config.jupiterApiKey,
 );
 const trader = new PaperTrader(new LiveQuoter(market), store);
+const feed = new BarFeed();
 const seconds = () => Math.floor(Date.now() / 1000);
 
 const lastSnapshot = () =>
   (flow.prepare("SELECT MAX(t) t FROM polls WHERE got > 0").get() as { t: number | null }).t ?? 0;
-
-const history = flow.prepare(
-  "SELECT t, usdPrice, liquidity, buyVolume, sellVolume, numBuys, numSells, volume24h FROM snaps WHERE mint = ? AND t >= ? AND t < ? ORDER BY t",
-);
-/** Past candles per coin, fetched again after a restart. flow.db stays as recorded. */
-const candles = new Map<string, Candle[]>();
-const series = (mint: string, barEnd: number) =>
-  withWarmup(
-    history.all(mint, barEnd - 86_400, barEnd) as Sample[],
-    candles.get(mint) ?? [],
-    barEnd,
-  );
-
-const knownPools = new Map<string, string>();
-function readAll(barEnd: number): Reading[] {
-  const coins = flow
-    .prepare(
-      "SELECT mint, symbol, source, kind, json_extract(info, '$.pool') pool FROM coins WHERE source = 'picked' OR (source != 'reference' AND kind IS NOT 'other')",
-    )
-    .all() as {
-    mint: string;
-    symbol: string;
-    source: string;
-    kind: string | null;
-    pool: string | null;
-  }[];
-  return coins.map((c) => {
-    if (c.pool) knownPools.set(c.mint, c.pool);
-    const { samples, warmBars } = series(c.mint, barEnd);
-    const reading = {
-      ...read(c.mint, c.symbol, c.source, samples, barEnd),
-      warm: warmBars,
-      unsure: c.source !== "picked" && c.kind !== "meme",
-    };
-    return ofAge(reading, bornAt(c.mint), barEnd);
-  });
-}
-
-let readings: Reading[] = [];
-let barAt = 0;
-let charts: Chart[] = [];
 
 type Listing = {
   id: string;
@@ -111,16 +75,104 @@ function readListings(): void {
   if (row)
     for (const x of JSON.parse(gunzipSync(row.json).toString()) as Listing[]) listings.set(x.id, x);
 }
-const bornAt = (mint: string) => {
-  const created = listings.get(mint)?.firstPool?.createdAt;
-  return created ? Date.parse(created) / 1000 : undefined;
-};
 
-const latest = flow.prepare(
+// Coins of the other chains have a prefix ("bsc:0x…"). The rule was only tested on Solana.
+const recorded = flow.prepare(`
+  SELECT c.mint, c.symbol, c.source, c.kind, s.t, s.liquidity, s.volume24h
+  FROM coins c
+  JOIN snaps s ON s.mint = c.mint AND s.t = (SELECT MAX(t) FROM snaps WHERE mint = c.mint)
+  WHERE c.mint NOT LIKE '%:%' AND c.source != 'reference'
+`);
+
+/** Every Solana coin the recorder follows, and whether its bars are worth reading. */
+function coins(now: number): (Coin & { meme: boolean; worth: boolean })[] {
+  const rows = recorded.all() as {
+    mint: string;
+    symbol: string;
+    source: string;
+    kind: string | null;
+    t: number;
+    liquidity: number | null;
+    volume24h: number | null;
+  }[];
+  return rows.map(({ t, kind, volume24h, ...c }) => {
+    const born = Date.parse(listings.get(c.mint)?.firstPool?.createdAt ?? "") / 1000;
+    const ageDays = Number.isFinite(born) ? (now - born) / 86_400 : null;
+    const liquidity = now - t <= STALE_SEC ? c.liquidity : null;
+    const meme = c.source === "picked" || kind !== "other";
+    return {
+      ...c,
+      liquidity,
+      ageDays,
+      unsure: c.source !== "picked" && kind !== "meme",
+      meme,
+      // The volume here is over all of a coin's pools, so never less than the one the rule looks at.
+      worth:
+        meme &&
+        (liquidity ?? 0) >= MIN_LIQUIDITY_USD &&
+        (volume24h ?? 0) >= MIN_VOLUME_USD &&
+        (ageDays ?? 0) >= MIN_AGE_DAYS,
+    };
+  });
+}
+
+let following = 0;
+let chartsDown = false;
+let readings: Reading[] = [];
+const bars = new Map<string, Candle[]>();
+
+/** Reads the bar that has just ended, for the coins that may be bought and the ones held. */
+async function readBar(barEnd: number): Promise<void> {
+  readListings();
+  const all = coins(seconds());
+  const held = new Set(openTrades().map((t) => t.mint));
+  const asked = all.filter((c) => c.worth || held.has(c.mint));
+  const queue = [...asked];
+  const next: Reading[] = [];
+  let failed = 0;
+  bars.clear();
+  const reader = async () => {
+    for (let coin = queue.pop(); coin; coin = queue.pop()) {
+      const list = await feed.read(coin.mint, barEnd);
+      if (list === null) failed++;
+      else if (list.length) {
+        bars.set(coin.mint, list);
+        next.push(read(coin, list, barEnd));
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: READERS }, reader));
+  if (failed)
+    console.log(`[paper] no bars for ${failed} of ${asked.length} coins: ${feed.problem}`);
+  following = all.filter((c) => c.meme).length;
+  chartsDown = failed > asked.length / 2;
+  readings = next;
+  const ready = readings.filter((r) => r.pool).length;
+  if (ready) store.ran(barEnd, ready);
+}
+
+const openTrades = () => store.trades().filter((t) => t.status === "open");
+const byFall = (a: Reading, b: Reading) => a.fallPct - b.fallPct;
+
+/** Coins the rule holds first, then the ones closest to a buy. */
+function wall(): Chart[] {
+  const held = new Map(
+    openTrades()
+      .filter((t) => t.grp === "RULE")
+      .map((t) => [t.mint, t.price]),
+  );
+  const rank = (r: Reading) => (held.has(r.mint) ? 0 : r.signal ? 1 : r.pool ? 2 : 3);
+  return [...readings]
+    .sort((a, b) => rank(a) - rank(b) || byFall(a, b))
+    .slice(0, WALL)
+    .map((r) => chart(r, bars.get(r.mint)!, held.get(r.mint) ?? null));
+}
+
+const lastSnap = flow.prepare(
   "SELECT t, usdPrice, mcap, liquidity, holderCount FROM snaps WHERE mint = ? ORDER BY t DESC LIMIT 1",
 );
 function profileOf(mint: string): Profile {
-  const s = latest.get(mint) as
+  const s = lastSnap.get(mint) as
     | {
         t: number;
         usdPrice: number | null;
@@ -141,78 +193,27 @@ function profileOf(mint: string): Profile {
   };
 }
 
-/** Of the coins the drop rule may buy, the ones that have fallen most come first. */
-const byFall = (a: Reading, b: Reading) => (a.change4hPct ?? 0) - (b.change4hPct ?? 0);
-
-/** Held coins first, then the ones closest to a signal. */
-function closest(all: Reading[], barEnd: number): Chart[] {
-  const held = new Set(
-    store
-      .trades()
-      .filter((t) => t.status === "open")
-      .map((t) => t.mint),
-  );
-  const rank = (r: Reading) =>
-    held.has(r.mint) ? 0 : r.dropSignal || r.signal ? 1 : r.dropPool ? 2 : 3;
-  return all
-    .filter((r) => r.bars > 1)
-    .sort((a, b) => rank(a) - rank(b) || byFall(a, b) || b.bars - a.bars)
-    .slice(0, 5)
-    .map((r) => chart(r, series(r.mint, barEnd).samples, barEnd));
-}
-
-/**
- * Fetches history for coins that do not have enough bars yet. Runs beside the main loop: the free
- * candle source takes several seconds a coin, and sells must not wait for it.
- */
-async function warmUp(): Promise<never> {
-  const tried = new Map<string, number>();
-  for (;;) {
-    try {
-      const due = readings
-        .filter((r) => r.bars < MIN_BARS && seconds() - (tried.get(r.mint) ?? 0) > WARMUP_RETRY_SEC)
-        .sort((a, b) => Number(b.source === "picked") - Number(a.source === "picked"));
-      if (due.length) {
-        const lost = due.filter(
-          (r) => !knownPools.has(r.mint) && splitCoin(r.mint).chain === "solana",
-        );
-        if (lost.length)
-          for (const [mint, info] of await market.pools(lost.map((r) => r.mint)))
-            knownPools.set(mint, info.pool);
-        for (const r of due) {
-          tried.set(r.mint, seconds());
-          const pool = knownPools.get(r.mint);
-          const list = pool ? await market.candles5m(r.mint, pool) : null;
-          if (list) candles.set(r.mint, list);
-        }
-        console.log(`[paper] past candles for ${candles.size} of ${readings.length} coins`);
-      }
-    } catch (err) {
-      console.error("[paper] warm-up failed:", err);
-    }
-    await sleep(TICK_MS);
-  }
-}
+let barAt = 0;
+let charts: Chart[] = [];
 
 // Listening first also keeps a second copy from starting.
 await new Promise<void>((resolve) => {
   createServer((req, res) => {
     if (req.url !== "/data") return void res.writeHead(404).end();
     const trades = store.trades();
+    const buyable = readings.filter((r) => r.pool);
     const snapshot: PaperSnapshot = {
       now: seconds(),
       lastSnapshot: lastSnapshot(),
       barAt,
-      minBars: DROP_BARS + 1,
-      coins: readings.length,
-      ready: readings.filter((r) => r.bars > DROP_BARS).length,
-      longest: Math.max(0, ...readings.map((r) => r.bars)),
-      near: readings
-        .filter((r) => r.dropPool)
-        .sort(byFall)
-        .slice(0, 5),
+      coins: following,
+      ready: buyable.length,
+      chartsDown,
+      near: buyable.sort(byFall).slice(0, WALL),
       charts: charts.map((c) => ({ ...c, profile: profileOf(c.mint) })),
-      ...scores(trades),
+      stats: { RULE: stats(trades, "RULE"), RANDOM: stats(trades, "RANDOM") },
+      progress: progress(trades, store.barsRun()),
+      book: book(trades),
       trades,
     };
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(snapshot));
@@ -223,25 +224,23 @@ await new Promise<void>((resolve) => {
     })
     .listen(PORT, "127.0.0.1", () => resolve());
 });
-console.log("[paper] PAPER mode, no wallet · see the app's office page");
+console.log("[paper] PAPER mode, no wallet · see the app's Bot office and Paper log");
 
-void warmUp();
-let polledAt = 0;
 for (;;) {
   try {
     const now = seconds();
     const barEnd = now - (now % BAR_SEC);
-    // Wait until the recorder has moved past the bar, so the bar is complete.
-    if (barEnd > barAt && lastSnapshot() >= barEnd) {
+    const ended = barEnd > barAt && now - barEnd >= SETTLE_SEC;
+    if (ended) {
+      await readBar(barEnd);
       barAt = barEnd;
-      readListings();
-      readings = readAll(barEnd);
-      if (now - barEnd <= LATE_SEC) await trader.enter(readings, barEnd, now);
-      charts = closest(readings, barEnd);
+      await trader.enter(readings, barEnd);
     }
-    if (now - polledAt >= POLL_SEC) {
-      polledAt = now;
-      await trader.poll(now);
+    // Between bars this only asks again for the sell quotes that were not answered.
+    await trader.judge(barAt, new Map(readings.map((r) => [r.mint, r.traded ? r.rsi14 : null])));
+    if (ended) {
+      await trader.compare(readings, barEnd);
+      charts = wall();
     }
   } catch (err) {
     console.error("[paper] cycle failed:", err);

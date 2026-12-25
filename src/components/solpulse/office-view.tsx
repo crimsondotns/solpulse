@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePaper } from "@/lib/solpulse/use-paper";
 import { Check, Minus } from "lucide-react";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
-import type { Chart, Profile } from "@/swap/paper5m";
+import type { Profile } from "@/swap/paper5m";
+import * as rule from "@/swap/rule";
 import { officeCss } from "./office-style";
 import { formatPct, formatPrice, formatUsd } from "@/lib/solpulse/format";
 import { CopyMintButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
@@ -20,8 +21,7 @@ export function OfficeView() {
   const groups = live ? Object.values(live.stats) : [];
   const open = groups.reduce((sum, s) => sum + s.open, 0);
   const closed = groups.reduce((sum, s) => sum + s.closed, 0);
-  // The drop rule comes from Solana bars, so its 100 trades are counted there.
-  const main = live?.chains.find((c) => c.chain === "solana")?.rule;
+  const main = live?.stats.RULE;
   const left = live ? 300 - (live.now % 300) : 0;
 
   const staff = [
@@ -66,13 +66,13 @@ export function OfficeView() {
 
       <div className="@container space-y-4">
         <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_16rem]">
-          <section className="flex h-[36rem] min-w-0 flex-col rounded-xl border border-line p-4">
+          <section className="flex h-[44rem] min-w-0 flex-col rounded-xl border border-line p-4 @3xl:h-[36rem]">
             {chart ? (
               <CoinHeader chart={chart} />
             ) : (
               <h2 className="text-base font-medium">{copy.board}</h2>
             )}
-            {chart && live ? <Checks chart={chart} need={live.minBars} /> : null}
+            {chart ? <Checks chart={chart} /> : null}
             <Wall chart={chart} />
           </section>
           <aside className="flex flex-col gap-4">
@@ -99,9 +99,7 @@ export function OfficeView() {
                     <li key={row.mint} className="flex items-center gap-3 text-sm">
                       <TokenAvatar symbol={row.symbol} mint={row.mint} />
                       <span className="min-w-0 flex-1 truncate">{row.symbol}</span>
-                      <span className="tabular-nums text-mute">
-                        {fill(copy.fell, { pct: formatPct(row.change4hPct, 1) })}
-                      </span>
+                      <span className="tabular-nums text-mute">{formatPct(row.fallPct, 1)}</span>
                     </li>
                   ))}
                 </ul>
@@ -131,7 +129,7 @@ export function OfficeView() {
 }
 
 /** The coin on the wall: who it is, what it costs now, and where to look it up. */
-function CoinHeader({ chart }: { chart: Chart & { profile: Profile } }) {
+function CoinHeader({ chart }: { chart: rule.Chart & { profile: Profile } }) {
   const { t, lang } = useI18n();
   const copy = t.scene;
   const p = chart.profile;
@@ -172,63 +170,82 @@ function CoinHeader({ chart }: { chart: Chart & { profile: Profile } }) {
   );
 }
 
-function Checks({ chart, need }: { chart: Chart; need: number }) {
+/** What the rule looks at on this coin's last finished bar: the buy, or the sale once it holds it. */
+function Checks({ chart }: { chart: rule.Chart }) {
   const { t } = useI18n();
   const copy = t.scene;
-  const [before, now] = [chart.rsiLine.at(-2), chart.rsiLine.at(-1)];
+  const { entry } = chart;
+  const whole = (value: number) => `${value.toFixed(0)}%`;
   const check = (ok: boolean, text: string) => (
     <li className={`flex items-center gap-1 ${ok ? "text-up" : "text-mute"}`}>
       {ok ? (
-        <Check className="size-4" strokeWidth={1.5} aria-hidden="true" />
+        <Check className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
       ) : (
-        <Minus className="size-4" strokeWidth={1.5} aria-hidden="true" />
+        <Minus className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
       )}
       {text}
     </li>
   );
-  const row = "flex flex-wrap items-center gap-x-4 gap-y-1";
+  const row = "flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums";
   return (
     <div className="mt-2 space-y-1 text-sm">
       <ul className={row}>
-        <li className="text-mute">{copy.both}</li>
-        {check(chart.bars >= need, fill(copy.bars, { have: Math.min(chart.bars, need), need }))}
+        <li className="font-medium">{copy.coinRow}</li>
+        {chart.traded ? null : check(false, copy.noTrade)}
         {check(
-          (chart.ageDays ?? 0) >= 3,
-          fill(copy.age, { days: chart.ageDays == null ? "–" : Math.floor(chart.ageDays) }),
-        )}
-      </ul>
-      <ul className={row}>
-        <li className="font-medium">{copy.dropRule}</li>
-        {check(
-          (chart.change4hPct ?? 0) <= -16,
-          fill(copy.drop, { pct: formatPct(chart.change4hPct, 1) }),
+          (chart.ageDays ?? 0) >= rule.MIN_AGE_DAYS,
+          fill(copy.age, { days: chart.ageDays === null ? "–" : Math.floor(chart.ageDays) }),
         )}
         {check(
-          (chart.liquidity ?? 0) >= 100_000,
+          (chart.liquidity ?? 0) >= rule.MIN_LIQUIDITY_USD,
           fill(copy.liquid, { usd: formatUsd(chart.liquidity) }),
         )}
         {check(
-          (chart.volume24h ?? 0) >= 50_000,
+          chart.volume24h >= rule.MIN_VOLUME_USD,
           fill(copy.active, { usd: formatUsd(chart.volume24h) }),
         )}
-      </ul>
-      <ul className={row}>
-        <li className="font-medium">{copy.rsiRule}</li>
         {check(
-          before != null && now != null && before < 30 && now >= 30,
-          fill(copy.cross, { rsi: now == null ? "–" : now.toFixed(0) }),
+          chart.change3dPct !== null && chart.change3dPct >= rule.MIN_CHANGE_3D_PCT,
+          fill(copy.kept, { pct: formatPct(chart.change3dPct, 0) }),
         )}
         {check(
-          (chart.change1hPct ?? 0) >= 1,
-          fill(copy.hour, { pct: formatPct(chart.change1hPct, 1) }),
+          chart.emptyPct <= rule.MAX_EMPTY_PCT,
+          fill(copy.quiet, { pct: whole(chart.emptyPct) }),
         )}
       </ul>
+      {entry === null ? (
+        <ul className={row}>
+          <li className="font-medium">{copy.buyRow}</li>
+          {check(
+            chart.fallPct <= rule.FALL_PCT,
+            fill(copy.fall, { pct: formatPct(chart.fallPct, 1) }),
+          )}
+          {check(
+            chart.reboundPct >= rule.MIN_REBOUND_PCT,
+            fill(copy.rebound, { pct: whole(chart.reboundPct) }),
+          )}
+          {check(chart.rsi7 < rule.BUY_RSI7, fill(copy.rsiLow, { rsi: chart.rsi7.toFixed(0) }))}
+        </ul>
+      ) : (
+        <ul className={row}>
+          <li className="font-medium">{copy.sellRow}</li>
+          {check(
+            chart.price >= entry * (1 + rule.SELL_MIN_PCT / 100),
+            fill(copy.gain, { pct: formatPct((chart.price / entry - 1) * 100, 1) }),
+          )}
+          {check(
+            chart.rsi14 >= rule.SELL_RSI14,
+            fill(copy.rsiHigh, { rsi: chart.rsi14.toFixed(0) }),
+          )}
+          <li className="text-mute">{copy.sellElse}</li>
+        </ul>
+      )}
     </div>
   );
 }
 
-/** Price bars with the lines the rule reads, and RSI with its 30 line underneath. */
-function Wall({ chart }: { chart: Chart | undefined }) {
+/** Price bars with the lines the rule waits for, and underneath the RSI it waits for. */
+function Wall({ chart }: { chart: rule.Chart | undefined }) {
   const { t } = useI18n();
   const copy = t.scene;
   const ref = useRef<SVGSVGElement>(null);
@@ -247,17 +264,34 @@ function Wall({ chart }: { chart: Chart | undefined }) {
     const k = chart.candles;
     const last = k[k.length - 1].c;
     const plot = w - 112;
-    const step = plot / 60;
+    const step = plot / rule.CHART_BARS;
     const priceH = h * 0.68;
-    // Far from the price the buy line would only squash the bars, so it shows up on the way down.
-    const nearDrop = (chart.change4hPct ?? 0) <= -6;
+    const { entry } = chart;
+    // A line far from the price would only squash the bars, so it shows up on the way there.
     const levels = [
-      ...(chart.dropLine && nearDrop
-        ? [{ value: chart.dropLine, name: copy.dropLine, color: "var(--color-up)", dash: "7 6" }]
-        : []),
-      ...(chart.target
-        ? [{ value: chart.target, name: copy.target, color: "var(--color-warn)", dash: "7 6" }]
-        : []),
+      ...(entry === null
+        ? chart.fallPct <= -5
+          ? [{ value: chart.buyAt, name: copy.buyLine, color: "var(--color-up)", dash: "7 6" }]
+          : []
+        : [
+            {
+              value: entry * (1 + rule.SELL_MIN_PCT / 100),
+              name: copy.sellLine,
+              color: "var(--color-up)",
+              dash: "7 6",
+            },
+            { value: entry, name: copy.boughtLine, color: "var(--color-warn)", dash: "7 6" },
+            ...(last <= entry * 0.85
+              ? [
+                  {
+                    value: entry * (1 + rule.STOP_PCT / 100),
+                    name: copy.stopLine,
+                    color: "var(--color-down)",
+                    dash: "7 6",
+                  },
+                ]
+              : []),
+          ]),
       { value: last, name: copy.last, color: "var(--color-ink)", dash: "2 4" },
     ].sort((a, b) => b.value - a.value);
     const hi = Math.max(...k.map((c) => c.h), ...levels.map((l) => l.value));
@@ -279,11 +313,15 @@ function Wall({ chart }: { chart: Chart | undefined }) {
         />,
       );
     });
-    // Labels are pushed apart so close lines stay readable.
-    let below = -20;
-    for (const level of levels) {
-      const at = Math.min(priceH - 14, Math.max(y(level.value), below + 30));
-      below = at;
+    // Labels are pushed apart so close lines stay readable: down from the top, then up from the floor.
+    const rows = levels.map((level) => y(level.value));
+    for (let i = 1; i < rows.length; i++) rows[i] = Math.max(rows[i], rows[i - 1] + 34);
+    let floor = priceH - 16;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      rows[i] = Math.min(rows[i], floor);
+      floor = rows[i] - 34;
+    }
+    levels.forEach((level, i) =>
       drawing.push(
         <path
           key={`l${level.name}`}
@@ -292,21 +330,23 @@ function Wall({ chart }: { chart: Chart | undefined }) {
           strokeWidth="1.5"
           strokeDasharray={level.dash}
         />,
-        <text key={`t${level.name}`} x={plot + 8} y={at} fill={level.color} fontSize="12">
+        <text key={`t${level.name}`} x={plot + 8} y={rows[i]} fill={level.color} fontSize="12">
           {level.name}
-          <tspan x={plot + 8} dy="13">
+          <tspan x={plot + 8} dy="16">
             ${level.value.toPrecision(4)}
           </tspan>
         </text>,
-      );
-    }
-    const line = chart.rsiLine.flatMap((v, i) =>
-      v === null ? [] : [`${i * step + step / 2},${ry(v)}`],
+      ),
     );
+    const line = chart.rsiLine.map((v, i) => `${i * step + step / 2},${ry(v)}`);
+    const [length, level, act] =
+      entry === null
+        ? ([7, rule.BUY_RSI7, copy.rsiBuys] as const)
+        : ([14, rule.SELL_RSI14, copy.rsiSells] as const);
     drawing.push(
       <path
-        key="r30"
-        d={`M0 ${ry(30)}H${plot}`}
+        key="rsiLevel"
+        d={`M0 ${ry(level)}H${plot}`}
         stroke="var(--color-warn)"
         strokeWidth="1"
         strokeDasharray="4 4"
@@ -318,8 +358,11 @@ function Wall({ chart }: { chart: Chart | undefined }) {
         stroke="var(--color-ink)"
         strokeWidth="1.5"
       />,
-      <text key="rsiName" x={plot + 8} y={ry(30) + 4} fill="var(--color-warn)" fontSize="12">
-        RSI 30
+      <text key="rsiName" x={plot + 8} y={ry(level) - 2} fill="var(--color-warn)" fontSize="12">
+        RSI {length}
+        <tspan x={plot + 8} dy="16">
+          {act}
+        </tspan>
       </text>,
     );
   }

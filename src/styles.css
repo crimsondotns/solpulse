@@ -433,17 +433,6 @@ button:active:not(:disabled),
   margin-top: 16px;
 }
 
-.wallet-picker h3 {
-  margin-top: 24px;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-}
-
-.wallet-picker h3 + ul {
-  margin-top: 8px;
-}
-
 .wallet-row {
   display: flex;
   align-items: center;
@@ -462,7 +451,7 @@ button:active:not(:disabled),
   background: var(--color-wash);
 }
 
-.wallet-row img {
+.wallet-row > img {
   width: 24px;
   height: 24px;
   border-radius: 6px;

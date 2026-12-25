@@ -19,8 +19,9 @@ import { splitCoin } from "./chains";
 const MAINNET = "solana:mainnet";
 const SAVED = "solpulse-wallet";
 
-/** An EVM address is the same on every EVM chain. */
+/** The two kinds of address. An EVM one is the same on every EVM chain. */
 export type Family = "solana" | "evm";
+const FAMILIES: Family[] = ["solana", "evm"];
 
 type SolanaWallet = Wallet & {
   features: StandardConnectFeature &
@@ -37,15 +38,24 @@ interface EvmProvider {
   removeListener?(event: "accountsChanged", listener: (accounts: string[]) => void): void;
 }
 
-/** A wallet found in this browser. */
-export type FoundWallet = { id: string; name: string; icon: string } & (
-  { family: "solana"; wallet: SolanaWallet } | { family: "evm"; provider: EvmProvider }
-);
+/** A wallet found in this browser. Phantom and others answer for both kinds of chain. */
+export interface FoundWallet {
+  id: string;
+  name: string;
+  icon: string;
+  solana?: SolanaWallet;
+  evm?: EvmProvider;
+}
+
+interface Account {
+  address: string;
+  account?: WalletAccount; // Solana only: what a swap is signed with
+}
 
 export interface Connection {
   wallet: FoundWallet;
-  address: string;
-  account?: WalletAccount; // Solana only: what a swap is signed with
+  solana?: Account;
+  evm?: Account;
 }
 
 interface WalletState {
@@ -58,7 +68,7 @@ interface WalletState {
   closePicker: () => void;
 }
 
-/** One wallet for the whole app, Solana or EVM. Connecting another one takes its place. */
+/** One wallet for the whole app, on every chain it supports. Connecting another takes its place. */
 export const useWallet = create<WalletState>()((set) => ({
   found: [],
   current: null,
@@ -75,9 +85,18 @@ export const useWallet = create<WalletState>()((set) => ({
 export const familyOf = (coin: string): Family =>
   splitCoin(coin).chain === "solana" ? "solana" : "evm";
 
+export function addressesOf(connection: Connection): string[] {
+  return FAMILIES.flatMap((family) => connection[family]?.address ?? []);
+}
+
+/** The wallet's address on the coin's chain. A paper order can use its other one: it only names it. */
+export function addressFor(connection: Connection, coin: string): string {
+  return connection[familyOf(coin)]?.address ?? addressesOf(connection)[0];
+}
+
 /** Bumped on every connect and cancel, so a late wallet reply is ignored. */
 let attempt = 0;
-let stopEvents: (() => void) | null = null;
+const stopEvents: Partial<Record<Family, () => void>> = {};
 
 function isSolanaWallet(wallet: Wallet): wallet is SolanaWallet {
   return StandardConnect in wallet.features && wallet.chains.some((chain) => chain.startsWith("solana:"));
@@ -87,25 +106,30 @@ function solanaAccount(accounts: readonly WalletAccount[]): WalletAccount | null
   return accounts.find((account) => account.chains.some((chain) => chain.startsWith("solana:"))) ?? null;
 }
 
+function stopFollowing(family: Family) {
+  stopEvents[family]?.();
+  delete stopEvents[family];
+}
+
 function clearConnection() {
-  stopEvents?.();
-  stopEvents = null;
+  FAMILIES.forEach(stopFollowing);
   useWallet.setState({ current: null });
 }
 
 /** Null when the wallet shares no account. `silent` never opens a prompt. */
-async function askAddress(
+async function askAccount(
   found: FoundWallet,
+  family: Family,
   silent: boolean,
-): Promise<{ address: string; account?: WalletAccount } | null> {
-  if (found.family === "solana") {
-    const { accounts } = await found.wallet.features[StandardConnect].connect(
+): Promise<Account | null> {
+  if (family === "solana") {
+    const { accounts } = (await found.solana?.features[StandardConnect].connect(
       silent ? { silent } : undefined,
-    );
+    )) ?? { accounts: [] };
     const account = solanaAccount(accounts);
     return account && { address: account.address, account };
   }
-  const accounts = await found.provider.request({
+  const accounts = await found.evm?.request({
     method: silent ? "eth_accounts" : "eth_requestAccounts",
   });
   const address = Array.isArray(accounts) ? accounts[0] : null;
@@ -113,52 +137,69 @@ async function askAddress(
 }
 
 /** Follows the wallet when its user picks another account, or takes this site's access away. */
-function follow(found: FoundWallet): (() => void) | null {
-  const update = (next: { address: string; account?: WalletAccount } | null) => {
-    if (next) useWallet.setState({ current: { wallet: found, ...next } });
+function follow(found: FoundWallet, family: Family): (() => void) | undefined {
+  const update = (next: Account | null) => {
+    const { current } = useWallet.getState();
+    if (current?.wallet.id !== found.id) return;
+    const changed = { ...current, [family]: next ?? undefined };
+    if (addressesOf(changed).length) useWallet.setState({ current: changed });
     else clearConnection();
   };
-  if (found.family === "solana")
-    return (
-      found.wallet.features[StandardEvents]?.on("change", ({ accounts }) => {
-        if (!accounts) return;
-        const account = solanaAccount(accounts);
-        update(account && { address: account.address, account });
-      }) ?? null
-    );
-  const { provider } = found;
+  if (family === "solana")
+    return found.solana?.features[StandardEvents]?.on("change", ({ accounts }) => {
+      if (!accounts) return;
+      const account = solanaAccount(accounts);
+      update(account && { address: account.address, account });
+    });
   const changed = (accounts: string[]) => update(accounts[0] ? { address: accounts[0] } : null);
-  provider.on?.("accountsChanged", changed);
-  return () => provider.removeListener?.("accountsChanged", changed);
+  found.evm?.on?.("accountsChanged", changed);
+  return () => found.evm?.removeListener?.("accountsChanged", changed);
 }
 
-function adopt(found: FoundWallet, account: { address: string; account?: WalletAccount }) {
-  stopEvents?.();
-  useWallet.setState({ current: { wallet: found, ...account } });
+/** Adds one kind of address to the connection, replacing a different wallet. */
+function adopt(found: FoundWallet, family: Family, account: Account) {
+  const { current } = useWallet.getState();
+  const same = current?.wallet.id === found.id;
+  if (!same) FAMILIES.forEach(stopFollowing);
+  useWallet.setState({ current: { ...(same ? current : {}), wallet: found, [family]: account } });
   window.localStorage.setItem(SAVED, found.id);
-  stopEvents = follow(found);
+  stopFollowing(family);
+  const stop = follow(found, family);
+  if (stop) stopEvents[family] = stop;
 }
 
+const saidNo = (error: unknown) => (error as { code?: number } | null)?.code === 4001;
+
+/** Asks for every kind of address the wallet has. One that it does not give is left out. */
 export async function connectWallet(found: FoundWallet): Promise<void> {
   const mine = ++attempt;
   useWallet.setState({ connecting: found.id, failed: null });
-  try {
-    const account = await askAddress(found, false);
+  const got: [Family, Account][] = [];
+  for (const family of FAMILIES) {
+    if (!found[family]) continue;
+    try {
+      const account = await askAccount(found, family, false);
+      if (account) got.push([family, account]);
+    } catch (error) {
+      if (saidNo(error)) break; // no second prompt after a refusal
+    }
     if (mine !== attempt) return;
-    if (!account) throw new Error("No account");
-    adopt(found, account);
-    useWallet.setState({ connecting: null, failed: null, pickerOpen: false });
-  } catch {
-    if (mine === attempt) useWallet.setState({ connecting: null, failed: found.name });
   }
+  if (mine !== attempt) return;
+  for (const [family, account] of got) adopt(found, family, account);
+  useWallet.setState(
+    got.length
+      ? { connecting: null, failed: null, pickerOpen: false }
+      : { connecting: null, failed: found.name },
+  );
 }
 
 /** Reconnects only when the wallet already trusts this site. Never opens a prompt. */
-async function restoreWallet(found: FoundWallet): Promise<void> {
+async function restoreWallet(found: FoundWallet, family: Family): Promise<void> {
   const mine = attempt;
   try {
-    const account = await askAddress(found, true);
-    if (account && mine === attempt && !useWallet.getState().current) adopt(found, account);
+    const account = await askAccount(found, family, true);
+    if (account && mine === attempt) adopt(found, family, account);
   } catch {
     /* not trusted any more; the user can connect again */
   }
@@ -166,18 +207,16 @@ async function restoreWallet(found: FoundWallet): Promise<void> {
 
 export async function disconnectWallet(): Promise<void> {
   const wallet = useWallet.getState().current?.wallet;
+  attempt += 1;
   window.localStorage.removeItem(SAVED);
   clearConnection();
-  try {
-    if (wallet?.family === "solana") await wallet.wallet.features[StandardDisconnect]?.disconnect();
-    if (wallet?.family === "evm")
-      await wallet.provider.request({
-        method: "wallet_revokePermissions",
-        params: [{ eth_accounts: {} }],
-      });
-  } catch {
-    /* the app has already dropped the account */
-  }
+  await Promise.allSettled([
+    wallet?.solana?.features[StandardDisconnect]?.disconnect(),
+    wallet?.evm?.request({
+      method: "wallet_revokePermissions",
+      params: [{ eth_accounts: {} }],
+    }),
+  ]);
 }
 
 /** Mount once. Tracks installed wallets, including ones that register after the page loads. */
@@ -185,27 +224,29 @@ export function useWalletDiscovery() {
   useEffect(() => {
     const registry = getWallets();
     const evm = new Map<string, FoundWallet>();
-    let restored = false;
+    const restored = new Set<Family>();
     const sync = () => {
-      const solana = registry
-        .get()
-        .filter(isSolanaWallet)
-        .map(
-          (wallet): FoundWallet => ({
-            family: "solana",
-            id: wallet.name,
-            name: wallet.name,
-            icon: wallet.icon,
-            wallet,
-          }),
-        );
-      const found = [...solana, ...evm.values()];
+      const byName = new Map<string, FoundWallet>();
+      for (const wallet of registry.get().filter(isSolanaWallet))
+        byName.set(wallet.name, {
+          id: wallet.name,
+          name: wallet.name,
+          icon: wallet.icon,
+          solana: wallet,
+        });
+      for (const wallet of evm.values()) {
+        const same = byName.get(wallet.name);
+        if (!same?.evm) byName.set(wallet.name, { ...wallet, ...same, evm: wallet.evm });
+      }
+      const found = [...byName.values()];
       useWallet.setState({ found });
       const saved = found.find((wallet) => wallet.id === window.localStorage.getItem(SAVED));
-      if (restored || !saved) return;
-      restored = true;
-      const { current, connecting } = useWallet.getState();
-      if (!current && !connecting) void restoreWallet(saved);
+      // Its two halves can turn up one after the other.
+      for (const family of FAMILIES) {
+        if (!saved?.[family] || restored.has(family) || useWallet.getState().connecting) continue;
+        restored.add(family);
+        void restoreWallet(saved, family);
+      }
     };
     // EVM wallets answer this event one by one (EIP-6963). Whatever they say about themselves is
     // only shown, and an icon has to be a picture inside the message, not an address to load.
@@ -217,11 +258,10 @@ export function useWalletDiscovery() {
         }>).detail ?? {};
       if (!info?.rdns || !info.name || typeof provider?.request !== "function") return;
       evm.set(info.rdns, {
-        family: "evm",
-        id: info.rdns,
+        id: info.name,
         name: info.name,
         icon: info.icon?.startsWith("data:image/") ? info.icon : "",
-        provider,
+        evm: provider,
       });
       sync();
     };
@@ -239,10 +279,11 @@ export function useWalletDiscovery() {
 }
 
 export async function signAndSend(owner: string, transaction: Uint8Array): Promise<string> {
-  const { wallet: found, account } = useWallet.getState().current ?? {};
-  if (found?.family !== "solana" || !account) throw new Error("Connect a Solana wallet first.");
+  const { wallet: found, solana } = useWallet.getState().current ?? {};
+  const account = solana?.account;
+  if (!found || !account) throw new Error("Connect a Solana wallet first.");
   if (account.address !== owner) throw new Error("The wallet account changed. Try the swap again.");
-  const feature = found.wallet.features[SolanaSignAndSendTransaction];
+  const feature = found.solana?.features[SolanaSignAndSendTransaction];
   if (!feature) throw new Error(`${found.name} cannot send a swap from this browser.`);
   const [sent] = await feature.signAndSendTransaction({ account, transaction, chain: MAINNET });
   if (!sent) throw new Error(`${found.name} did not return a signature.`);
