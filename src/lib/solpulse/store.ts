@@ -90,21 +90,46 @@ export const useBench = create<BenchStore>()(
       toggleProfile: (id) =>
         set({
           profiles: get().profiles.map((profile) =>
-            profile.id === id ? { ...profile, enabled: !profile.enabled, updatedAt: Date.now() } : profile,
+            profile.id === id
+              ? { ...profile, enabled: !profile.enabled, updatedAt: Date.now() }
+              : profile,
           ),
         }),
-      deleteProfile: (id) => set({ profiles: get().profiles.filter((profile) => profile.id !== id) }),
+      deleteProfile: (id) =>
+        set({ profiles: get().profiles.filter((profile) => profile.id !== id) }),
       markEventRead: (id) => {
         const ids = get().readEventIds;
         if (ids.includes(id)) return;
         set({ readEventIds: [id, ...ids].slice(0, 80) });
       },
-      markEventUnread: (id) => set({ readEventIds: get().readEventIds.filter((item) => item !== id) }),
+      markEventUnread: (id) =>
+        set({ readEventIds: get().readEventIds.filter((item) => item !== id) }),
       markAllEventsRead: () => set({ readEventIds: get().events.map((event) => event.id) }),
     }),
     {
       name: "solpulse-bench-v1",
       skipHydration: true,
+      // The "Established 5m breakout" rule was cancelled. Its profile only sizes manual orders now,
+      // with the user's 3-day minimum age, and what the rule logged is dropped from the history.
+      version: 3,
+      migrate: (saved) => {
+        const state = saved as BenchStore;
+        return {
+          ...state,
+          trades: state.trades?.filter(
+            (trade) => trade.source === "snipe" || trade.source === "test" || trade.isSimulated,
+          ),
+          events: state.events?.filter(
+            (event) =>
+              event.reason.startsWith("Paper snipe") || event.reason.startsWith("Test signal"),
+          ),
+          profiles: state.profiles?.map((profile) =>
+            profile.id === "strat_breakout"
+              ? { ...profile, name: "Manual order", minPoolAgeDays: 3 }
+              : profile,
+          ),
+        };
+      },
       partialize: (state) => ({
         tokens: state.tokens,
         histories: state.histories,
@@ -121,7 +146,9 @@ export const useBench = create<BenchStore>()(
   ),
 );
 
-export function feedHealth(state: Pick<BenchData, "paused" | "lastTickTs" | "feedLive" | "feedError">): FeedHealth {
+export function feedHealth(
+  state: Pick<BenchData, "paused" | "lastTickTs" | "feedLive" | "feedError">,
+): FeedHealth {
   if (state.feedLive) {
     return {
       source: "dexscreener",
@@ -131,7 +158,8 @@ export function feedHealth(state: Pick<BenchData, "paused" | "lastTickTs" | "fee
       duplicateCount: 0,
       errorCount: 0,
       rateLimitedUntil: null,
-      message: "DEX Screener · Solana trending 6h · liquidity at least $100k · pair age at least 72 hours.",
+      message:
+        "DEX Screener · Solana trending 6h · liquidity at least $100k · pair age at least 72 hours.",
     };
   }
   return {
@@ -142,7 +170,8 @@ export function feedHealth(state: Pick<BenchData, "paused" | "lastTickTs" | "fee
     duplicateCount: 0,
     errorCount: state.feedError ? 1 : 0,
     rateLimitedUntil: null,
-    message: state.feedError ?? "Waiting for DEX Screener. Showing the local replay until it answers.",
+    message:
+      state.feedError ?? "Waiting for DEX Screener. Showing the local replay until it answers.",
   };
 }
 

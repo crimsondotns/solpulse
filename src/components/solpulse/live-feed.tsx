@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Search, X, Zap } from "lucide-react";
-import type { ClientProfile, LiveTokenSnapshot, TriggerEvent } from "@/lib/solpulse/types";
+import { ArrowDown, ArrowUp, Search, X, Zap } from "lucide-react";
+import type { LiveTokenSnapshot, TriggerEvent } from "@/lib/solpulse/types";
 import { deltaTone, formatAge, formatCount, formatPct, formatPrice, formatTime, formatUsd, toneClass } from "@/lib/solpulse/format";
-import { useWallet } from "@/lib/solpulse/wallet";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
-import { swapSolForMint } from "@/lib/solpulse/swap";
-import { useTheme } from "@/lib/solpulse/theme";
-import { ConfirmDialog, CopyMintButton, OutboundLink, TokenAvatar, TokenLinks } from "./primitives";
+import { CopyMintButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
+import { PairPage } from "./pair-page";
 import { Sheet } from "./sheet";
 
 type SortKey =
@@ -23,7 +21,6 @@ type SortKey =
 interface LiveFeedProps {
   tokens: LiveTokenSnapshot[];
   events: TriggerEvent[];
-  profiles: ClientProfile[];
   simulating: boolean;
   onSimulate: () => void;
   simNotice: string | null;
@@ -37,8 +34,7 @@ export function LiveFeed(props: LiveFeedProps) {
   const {
     tokens,
     events,
-    profiles,
-    simulating,
+      simulating,
     onSimulate,
     simNotice,
     wallet,
@@ -89,12 +85,6 @@ export function LiveFeed(props: LiveFeedProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [query]);
 
-  const threshold = useMemo(() => {
-    const enabled = profiles.filter((profile) => profile.enabled);
-    if (enabled.length === 0) return null;
-    return Math.min(...enabled.map((profile) => profile.minChange1mPct));
-  }, [profiles]);
-
   const recentSignals = useMemo(() => {
     const cutoff = Date.now() - 60_000;
     return new Set(events.filter((event) => event.decision === "TRIGGERED" && event.ts >= cutoff).map((event) => event.mint));
@@ -139,6 +129,19 @@ export function LiveFeed(props: LiveFeedProps) {
   const shownDecisions =
     readFilter === "unread" ? unread : readFilter === "read" ? events.filter((event) => readSet.has(event.id)) : events;
   const opened = picked ? (tokens.find((token) => token.mint === picked) ?? null) : null;
+
+  if (panel === "tape" && opened)
+    return (
+      <PairPage
+        token={opened}
+        event={events.find((item) => item.mint === opened.mint) ?? null}
+        notice={simNotice}
+        wallet={wallet}
+        onBack={() => setPicked(null)}
+        onConnect={onConnect}
+        onSnipe={() => onSnipe(opened.mint)}
+      />
+    );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -212,7 +215,7 @@ export function LiveFeed(props: LiveFeedProps) {
         </div>
       </div>
 
-      <div key={panel} className={`panel-in flex min-h-0 flex-1 flex-col gap-6 px-4 py-6 md:px-8 ${panel === "tape" && !opened ? "overflow-hidden" : "overflow-y-auto"}`}>
+      <div key={panel} className={`panel-in flex min-h-0 flex-1 flex-col gap-6 px-4 py-6 md:px-8 ${panel === "tape" ? "overflow-hidden" : "overflow-y-auto"}`}>
         {panel === "decisions" ? (
           <p className="max-w-prose text-pretty text-base leading-6 text-mute">
             {unread.length > 0
@@ -225,16 +228,7 @@ export function LiveFeed(props: LiveFeedProps) {
           <p className="text-base">{tr(simNotice)}</p>
         ) : null}
 
-      {panel === "tape" && opened ? (
-        <PairPage
-          token={opened}
-          event={events.find((item) => item.mint === opened.mint) ?? null}
-          wallet={wallet}
-          onBack={() => setPicked(null)}
-          onConnect={onConnect}
-          onSnipe={() => onSnipe(opened.mint)}
-        />
-      ) : panel === "tape" ? (
+      {panel === "tape" ? (
           <Sheet tape>
             {!feedLive && !feedError ? (
               <TapeSkeleton />
@@ -277,7 +271,6 @@ export function LiveFeed(props: LiveFeedProps) {
                     token={token}
                     flash={flash[token.mint]}
                     signal={recentSignals.has(token.mint)}
-                    threshold={threshold}
                     selected={false}
                     onSelect={() => setPicked(token.mint)}
                   />
@@ -417,14 +410,8 @@ function SortHead({
   );
 }
 
-function tokenStatus(token: LiveTokenSnapshot, signal: boolean, threshold: number | null) {
-  const crossed =
-    token.warmedUp &&
-    !token.unreliable &&
-    token.change1mPct !== null &&
-    threshold !== null &&
-    token.change1mPct >= threshold;
-  if (signal || crossed) return "signal" as const;
+function tokenStatus(token: LiveTokenSnapshot, signal: boolean) {
+  if (signal) return "signal" as const;
   if (token.warmedUp && !token.unreliable) return "live" as const;
   return "warming" as const;
 }
@@ -442,7 +429,6 @@ function TokenRow({
   token,
   flash,
   signal,
-  threshold,
   selected,
   onSelect,
 }: {
@@ -450,13 +436,12 @@ function TokenRow({
   token: LiveTokenSnapshot;
   flash?: "up" | "down";
   signal: boolean;
-  threshold: number | null;
   selected: boolean;
   onSelect: () => void;
 }) {
   const { t, lang } = useI18n();
   const live = token.warmedUp && !token.unreliable;
-  const status = tokenStatus(token, signal, threshold);
+  const status = tokenStatus(token, signal);
   return (
     <div role="row" aria-selected={selected} onClick={onSelect} className="tape-row group cursor-pointer">
       <div className="tape-pair" role="cell">
@@ -495,211 +480,4 @@ function TokenRow({
       </div>
     </div>
   );
-}
-
-function PairSocials({ socials }: { socials: LiveTokenSnapshot["socials"] }) {
-  const { t } = useI18n();
-  if (!socials?.length) return null;
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-mute">
-      {socials.map((social) => (
-        <OutboundLink
-          key={social.kind}
-          href={social.url}
-          aria-label={social.kind === "website" ? t.website : social.kind}
-          onClick={(event) => event.stopPropagation()}
-          className="text-mute hover:text-ink"
-        >
-          <SocialGlyph kind={social.kind} />
-        </OutboundLink>
-      ))}
-    </span>
-  );
-}
-
-function SocialGlyph({ kind }: { kind: LiveTokenSnapshot["socials"][number]["kind"] }) {
-  if (kind === "x") {
-    return (
-      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
-        <path fill="currentColor" d="M9.3 7.1 13.6 2h-1.2L8.8 6.3 5.7 2H2.2l4.5 6.6L2.2 14h1.2l3.9-4.6 3.3 4.6h3.5L9.3 7.1Zm-1.4 1.6-.5-.6-3.6-5.1h1.5l2.9 4.2.5.6 3.8 5.4H11L7.9 8.7Z" />
-      </svg>
-    );
-  }
-  if (kind === "telegram") {
-    return (
-      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
-        <path fill="currentColor" d="M14.3 2.4 1.8 7.2c-.8.3-.8.8-.1 1l3.2 1 7.4-4.7c.4-.2.7 0 .4.3l-6 5.4-.2 3.2c.3 0 .5-.1.6-.3l1.6-1.5 3.3 2.4c.6.3 1 .2 1.2-.6l2.1-10c.2-.9-.3-1.3-1-.1Z" />
-      </svg>
-    );
-  }
-  if (kind === "instagram") {
-    return (
-      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
-        <path fill="currentColor" d="M8 4.6A3.4 3.4 0 1 0 11.4 8 3.4 3.4 0 0 0 8 4.6Zm0 5.6A2.2 2.2 0 1 1 10.2 8 2.2 2.2 0 0 1 8 10.2ZM11.7 4.5a.8.8 0 1 1 .8-.8.8.8 0 0 1-.8.8ZM14 5.3a3.3 3.3 0 0 0-.9-2.4 3.3 3.3 0 0 0-2.4-.9c-.9 0-1.2 0-3.7 0s-2.8 0-3.7.1a3.3 3.3 0 0 0-2.4.9 3.3 3.3 0 0 0-.9 2.4c0 .9 0 1.2-.1 3.7s0 2.8.1 3.7a3.3 3.3 0 0 0 .9 2.4 3.3 3.3 0 0 0 2.4.9c.9 0 1.2 0 3.7 0s2.8 0 3.7-.1a3.3 3.3 0 0 0 2.4-.9 3.3 3.3 0 0 0 .9-2.4c0-.9 0-1.2.1-3.7s0-2.8-.1-3.7Zm-1.2 7.3a1.9 1.9 0 0 1-1.1 1.1c-.7.3-2.5.2-3.7.2s-3 0-3.7-.2a1.9 1.9 0 0 1-1.1-1.1c-.3-.7-.2-2.5-.2-3.7s0-3 .2-3.7a1.9 1.9 0 0 1 1.1-1.1c.7-.3 2.5-.2 3.7-.2s3 0 3.7.2a1.9 1.9 0 0 1 1.1 1.1c.3.7.2 2.5.2 3.7s0 3-.2 3.7Z" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
-      <circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
-      <path fill="none" stroke="currentColor" strokeWidth="1.3" d="M2.8 8h10.4M8 2.8c1.6 1.5 1.6 8.9 0 10.4M8 2.8c-1.6 1.5-1.6 8.9 0 10.4" />
-    </svg>
-  );
-}
-
-function PairPage({
-  token,
-  event,
-  wallet,
-  onBack,
-  onConnect,
-  onSnipe,
-}: {
-  token: LiveTokenSnapshot;
-  event: TriggerEvent | null;
-  wallet: string | null;
-  onBack: () => void;
-  onConnect: () => void;
-  onSnipe: () => void;
-}) {
-  const { theme } = useTheme();
-  const liveSwap = useBench((state) => state.liveSwap);
-  const { t, tr, lang } = useI18n();
-  const walletName = useWallet((state) => state.active?.name) ?? t.yourWallet;
-  const [chartReady, setChartReady] = useState(false);
-  const [confirmSnipe, setConfirmSnipe] = useState(false);
-  const [swapError, setSwapError] = useState<string | null>(null);
-  const [swapping, setSwapping] = useState(false);
-  const live = token.warmedUp && !token.unreliable;
-  const authorities =
-    token.mintAuthorityRevoked && token.freezeAuthorityRevoked
-      ? t.authoritiesRevoked
-      : token.mintAuthorityRevoked === false || token.freezeAuthorityRevoked === false
-        ? t.authoritySet
-        : null;
-  useEffect(() => {
-    setChartReady(false);
-  }, [token.pairUrl]);
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-8 xl:flex-row">
-      <article className="w-full shrink-0 xl:max-w-sm">
-      <button type="button" onClick={onBack} aria-label={t.back} className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink">
-        <ArrowLeft className="size-5" strokeWidth={1.5} />
-      </button>
-      <div className="mt-6 flex items-center gap-3">
-        <TokenAvatar symbol={token.symbol} mint={token.mint} />
-        <div className="min-w-0">
-          <h2 className="truncate text-2xl font-medium" title={token.symbol}>{token.symbol}</h2>
-          <p className="flex min-w-0 items-center gap-1.5 text-base text-mute">
-            <span className="truncate" title={token.name}>{token.name}</span>
-            <PairSocials socials={token.socials} />
-          </p>
-        </div>
-      </div>
-      <p className={`mt-6 text-xl font-medium tabular-nums ${live ? toneClass(deltaTone(token.change1mPct)) : "text-mute"}`}>
-        {live ? formatPct(token.change1mPct) : "—"}
-      </p>
-      <p className="text-base text-mute">{t.inFiveMinutes}</p>
-      <p className="mt-2 text-base tabular-nums">{formatPrice(token.priceUsd)}</p>
-      <p className="mt-4 max-w-prose text-base leading-6 text-mute">
-        {live
-          ? fill(t.pairSummary, {
-              age: formatAge(token.poolAgeDays, lang),
-              liquidity: formatUsd(token.liquidityUsd),
-              cap: formatUsd(token.marketCapUsd),
-              buyers: token.uniqueBuyers5m,
-            })
-          : fill(t.pairWarming, { age: formatAge(token.poolAgeDays, lang), liquidity: formatUsd(token.liquidityUsd) })}
-        {authorities ? ` ${authorities}` : ""}
-      </p>
-      {event ? (
-        <p className="mt-4 max-w-prose text-base leading-6">
-          <span className={event.decision === "TRIGGERED" ? "text-up" : "text-down"}>
-            {event.decision === "TRIGGERED" ? t.enteredLabel : t.rejectedLabel}
-          </span>
-          <span className="text-mute">
-            {" "}
-            {fill(t.eventAt, { time: formatTime(event.ts) })} · {tr(event.reason)}
-          </span>
-        </p>
-      ) : null}
-      <div className="mt-6 space-y-3">
-        {wallet ? (
-          <button type="button" onClick={() => setConfirmSnipe(true)} className="btn-solid" disabled={swapping}>
-            {liveSwap ? t.swap : t.paperSnipe}
-          </button>
-        ) : (
-          <button type="button" onClick={onConnect} className="btn-solid">
-            {t.connect}
-          </button>
-        )}
-        <p className="text-base text-mute">
-          {swapError
-            ? tr(swapError)
-            : wallet
-              ? liveSwap
-                ? fill(t.walletSwapReady, { wallet: walletName })
-                : fill(t.walletPaperReady, { wallet: walletName })
-              : t.walletOnlyNames}
-        </p>
-      </div>
-      </article>
-      <div className="dex-embed">
-        {chartReady ? null : <div className="shimmer absolute inset-0" aria-hidden="true" />}
-        <iframe
-          title={fill(t.chartTitle, { symbol: token.symbol })}
-          src={dexEmbed(token.pairUrl, theme)}
-          loading="lazy"
-          allow="fullscreen"
-          onLoad={() => setChartReady(true)}
-          className={chartReady ? "" : "opacity-0"}
-        />
-      </div>
-      <ConfirmDialog
-        open={confirmSnipe}
-        title={fill(liveSwap ? t.swapTitle : t.snipeTitle, { symbol: token.symbol })}
-        body={
-          liveSwap
-            ? fill(t.swapBody, { wallet: walletName })
-            : t.snipeBody
-        }
-        confirmLabel={liveSwap ? t.swap : t.paperSnipe}
-        onCancel={() => setConfirmSnipe(false)}
-        onConfirm={() => {
-          setConfirmSnipe(false);
-          if (!liveSwap) {
-            onSnipe();
-            return;
-          }
-          if (!wallet) return;
-          const profile = useBench.getState().profiles.find((item) => item.enabled) ?? useBench.getState().profiles[0];
-          setSwapping(true);
-          setSwapError(null);
-          void swapSolForMint({
-            owner: wallet,
-            mint: token.mint,
-            sol: profile?.tradeSizeSol ?? 0,
-            slippagePct: profile?.maxSlippagePct ?? 1,
-          })
-            .then((signature) => setSwapError(`Sent ${signature.slice(0, 8)}…`))
-            .catch((error: unknown) => setSwapError(error instanceof Error ? error.message : "Swap failed."))
-            .finally(() => setSwapping(false));
-        }}
-      />
-    </div>
-  );
-}
-
-function dexEmbed(pairUrl: string, theme: "dark" | "light") {
-  const base = pairUrl.split("?")[0];
-  const params = new URLSearchParams({
-    embed: "1",
-    loadChartSettings: "0",
-    chartTheme: theme,
-    theme,
-    chartStyle: "0",
-    chartType: "marketCap",
-    interval: "15",
-  });
-  return `${base}?${params.toString()}`;
 }

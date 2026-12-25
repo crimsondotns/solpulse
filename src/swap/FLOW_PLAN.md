@@ -36,3 +36,14 @@ marks. On older 5-minute candles it averaged +1.4% at 2% cost and -0.6% at 4% (1
 **Live paper run (`pnpm paper`):** the same rule on the recorder's prices, with real $100 quotes.
 RSI needs 100 continuous bars. Target and stop are price moves; the recorded result includes costs.
 No verdict before 100 closed rule trades, resampled by coin and day.
+
+
+**Warm-up added 2026-12-25, before the first trade:** bars the recorder does not have come from
+GeckoTerminal 5-minute candles, scaled by the median price ratio over at least 6 shared bars; not
+used when that ratio is off by more than 3% or spreads more than 1%. The last 13 bars are always
+the recorder's, so the 1 h change and the RSI cross never use a candle. Entries are only on live
+bars. Coins can now signal soon after they are added: each trade keeps `warmBars`, and the first
+24 h after `addedAt` are still reported separately.
+
+**Age filter added 2026-12-25 (the user's rule), before the first trade:** a coin is bought, or used
+as a random comparison, only when its first pool is at least 3 days old; unknown age does not pass.

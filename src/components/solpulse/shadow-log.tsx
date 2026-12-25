@@ -1,171 +1,309 @@
-import { Fragment, useState } from "react";
-import { ChevronDown, ChevronRight, List } from "lucide-react";
+import { Fragment, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { LiveTokenSnapshot, ShadowTrade } from "@/lib/solpulse/types";
 import { combinedPnl, realizedPnl, unrealizedPnl } from "@/lib/solpulse/engine";
-import { deltaTone, formatPct, formatPrice, formatSol, formatTime, shortMint, toneClass } from "@/lib/solpulse/format";
+import { deltaTone, formatPct, formatPrice, formatSol, toneClass } from "@/lib/solpulse/format";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
-import { ConfirmDialog, CopyMintButton, TokenAvatar, TokenLinks } from "./primitives";
+import { usePaper } from "@/lib/solpulse/use-paper";
+import type { Trade } from "@/swap/paper5m";
+import { ConfirmDialog, TokenAvatar, TokenLinks } from "./primitives";
 import { Sheet } from "./sheet";
 
-type Filter = "all" | "open" | "closed";
+type By = "rule" | "random" | "mine";
+type State = "all" | "open" | "closed";
 
-interface ShadowLogProps {
+interface Row {
+  key: string;
+  by: By;
+  mint: string;
+  symbol: string;
+  pairUrl?: string;
+  note?: string;
+  amount: string;
+  at: number; // ms
+  open: boolean;
+  status: string;
+  pct: number | null;
+  trade?: ShadowTrade; // only browser trades can be opened and closed by hand
+}
+
+interface PaperLogProps {
   trades: ShadowTrade[];
   tokensByMint: Map<string, LiveTokenSnapshot>;
   onCloseTrade: (id: string) => void;
 }
 
-export function ShadowLog({ trades, tokensByMint, onCloseTrade }: ShadowLogProps) {
-  const { t, tr } = useI18n();
-  const [filter, setFilter] = useState<Filter>("all");
+const average = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+/** One log for every paper trade. The bot's score is never mixed with hand-made orders. */
+export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) {
+  const { t, tr, lang } = useI18n();
+  const copy = t.bot;
+  const { live, state } = usePaper();
+  const [only, setOnly] = useState<By | null>(null);
+  const [show, setShow] = useState<State>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
 
-  const filtered = trades.filter((trade) => {
-    if (filter === "open") return trade.status === "OPEN";
-    if (filter === "closed") return trade.status === "CLOSED";
-    return true;
-  });
-
   const markOf = (trade: ShadowTrade) => tokensByMint.get(trade.mint)?.priceUsd ?? null;
+  const pctOf = (trade: ShadowTrade) =>
+    trade.sizeSol > 0 ? (combinedPnl(trade, markOf(trade)) / trade.sizeSol) * 100 : 0;
+  const botStatus: Record<Trade["status"], string> = {
+    open: copy.open,
+    win: copy.win,
+    loss: copy.loss,
+    time: copy.time,
+    rug: copy.rug,
+    untradable: copy.untradable,
+    missed: copy.noPrice,
+  };
+
+  const rows: Row[] = [
+    ...(live?.trades ?? []).map((trade): Row => {
+      const priced = trade.status !== "untradable" && trade.status !== "missed";
+      return {
+        key: `bot-${trade.id}`,
+        by: trade.grp === "RULE" ? "rule" : "random",
+        mint: trade.mint,
+        symbol: trade.symbol,
+        note: trade.source === "picked" ? copy.picked : undefined,
+        amount: "$100",
+        at: trade.loggedAt * 1000,
+        open: trade.status === "open",
+        status: botStatus[trade.status] + (trade.late ? ` (${copy.lateMark})` : ""),
+        pct: priced ? trade.markPct : null,
+      };
+    }),
+    ...trades.map((trade): Row => {
+      const open = trade.status === "OPEN";
+      return {
+        key: trade.id,
+        by: "mine",
+        mint: trade.mint,
+        symbol: trade.symbol,
+        pairUrl: trade.pairUrl,
+        note: trade.source === "snipe" ? t.snipe : trade.source === "test" ? t.test : undefined,
+        amount: `${trade.sizeSol.toFixed(2)} SOL`,
+        at: trade.openedAt,
+        open,
+        status: !open
+          ? trade.closeReason
+            ? tr(trade.closeReason)
+            : t.closed
+          : trade.costRecovered
+            ? fill(t.moonbagShare, { pct: Math.round(trade.remainingRatio * 100) })
+            : copy.open,
+        pct: pctOf(trade),
+        trade,
+      };
+    }),
+  ].sort((a, b) => Number(b.open) - Number(a.open) || b.at - a.at);
+
+  const shown = rows.filter(
+    (row) => (!only || row.by === only) && (show === "all" || row.open === (show === "open")),
+  );
+
+  const done = trades.filter((trade) => trade.status === "CLOSED");
   const realized = trades.reduce((sum, trade) => sum + realizedPnl(trade), 0);
-  const moonbags = trades
-    .filter((trade) => trade.status === "OPEN" && trade.costRecovered)
-    .reduce((sum, trade) => sum + unrealizedPnl(trade, markOf(trade)), 0);
-  const closed = trades.filter((trade) => trade.status === "CLOSED");
-  const wins = closed.filter((trade) => realizedPnl(trade) > 0).length;
-  const winRate = closed.length === 0 ? null : (wins / closed.length) * 100;
+  const botCard = (grp: "RULE" | "RANDOM") => {
+    const s = live?.stats[grp];
+    return {
+      mean: s?.mean ?? null,
+      counts: s ? fill(copy.summary, { closed: s.closed, wins: s.wins, open: s.open }) : "—",
+      extra: s
+        ? [
+            fill(copy.withoutBest, { pct: formatPct(s.meanWithoutBest3, 1) }),
+            s.missed ? fill(copy.missed, { count: s.missed }) : "",
+            s.late ? fill(copy.late, { count: s.late }) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "",
+    };
+  };
+  const cards = [
+    { id: "rule", name: copy.byRule, ...botCard("RULE") },
+    { id: "random", name: copy.byChance, ...botCard("RANDOM") },
+    {
+      id: "mine",
+      name: copy.byYou,
+      mean: average(done.map(pctOf)),
+      counts: fill(copy.summary, {
+        closed: done.length,
+        wins: done.filter((trade) => realizedPnl(trade) > 0).length,
+        open: trades.length - done.length,
+      }),
+      extra: fill(copy.realized, { sol: formatSol(realized, true) }),
+    },
+  ] as const;
+
+  const byName: Record<By, string> = {
+    rule: copy.rowRule,
+    random: copy.rowRandom,
+    mine: copy.rowYou,
+  };
+  const when = (ms: number) =>
+    new Date(ms).toLocaleString(lang === "th" ? "th-TH" : "en-GB", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="max-w-xl">
-          <h1 className="text-balance text-2xl font-medium">{t.paperLog}</h1>
-          <p className="mt-2 max-w-prose text-pretty text-base leading-6 text-mute">
-            {fill(t.logSummary, { count: trades.length, realized: formatSol(realized, true), moonbags: formatSol(moonbags, true) })}{" "}
-            {winRate === null ? t.logNoneClosed : fill(t.logWinRate, { pct: winRate.toFixed(0) })}
-          </p>
-        </div>
-        <div className="flex w-fit gap-2" role="tablist" aria-label={t.filterTrades}>
-          {(
-            [
-              ["all", t.all],
-              ["open", t.open],
-              ["closed", t.closed],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={filter === id}
-              onClick={() => setFilter(id)}
-              className="chip"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className="max-w-prose">
+        <h1 className="text-balance text-2xl font-medium">{t.paperLog}</h1>
+        <p className="mt-2 text-pretty text-base leading-6">{state}</p>
+        <p className="mt-2 text-pretty text-sm leading-6 text-mute">{copy.rule}</p>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="flex flex-col items-center px-6 py-16 text-center">
-          <List className="size-5 text-mute" strokeWidth={1.5} />
-          <p className="mt-4 max-w-sm text-base text-pretty text-mute">
-            {t.logEmpty}
-          </p>
+      <div className="grid gap-4 md:grid-cols-3">
+        {cards.map((card) => (
+          <button
+            key={card.id}
+            type="button"
+            aria-pressed={only === card.id}
+            onClick={() => setOnly(only === card.id ? null : card.id)}
+            className={`flex flex-col items-start rounded-xl border p-4 text-left hover:bg-wash ${only === card.id ? "border-ink" : "border-line"}`}
+          >
+            <span className="text-sm text-mute">{card.name}</span>
+            <span
+              className={`mt-1 text-3xl font-medium tabular-nums ${toneClass(deltaTone(card.mean))}`}
+            >
+              {formatPct(card.mean, 1)}
+            </span>
+            <span className="mt-1 text-sm">{card.counts}</span>
+            <span className="text-sm text-mute">{card.extra}</span>
+          </button>
+        ))}
+      </div>
+
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-2" role="group" aria-label={t.filterTrades}>
+            {(
+              [
+                ["all", t.all],
+                ["open", t.open],
+                ["closed", t.closed],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={show === id}
+                onClick={() => setShow(id)}
+                className="chip"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm text-mute">{copy.cardHint}</p>
         </div>
-      ) : (
-        <Sheet>
-          <table>
-            <thead>
-              <tr>
-                <th>{t.pair}</th>
-                <th>{t.rule}</th>
-                <th>{t.entry}</th>
-                <th>{t.size}</th>
-                <th>{t.slip}</th>
-                <th>{t.state}</th>
-                <th className="text-right">{t.combined}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((trade) => {
-                const expanded = openId === trade.id;
-                const pnl = combinedPnl(trade, markOf(trade));
-                const pnlPct = trade.sizeSol > 0 ? (pnl / trade.sizeSol) * 100 : 0;
-                return (
-                  <Fragment key={trade.id}>
-                    <tr key={trade.id}>
-                      <td>
-                        <button type="button" onClick={() => setOpenId(expanded ? null : trade.id)} className="flex max-w-[16rem] items-center gap-2 text-left font-medium">
-                          {expanded ? <ChevronDown className="size-4 shrink-0 text-mute" /> : <ChevronRight className="size-4 shrink-0 text-mute" />}
-                          <TokenAvatar symbol={trade.symbol} mint={trade.mint} />
-                          <span className="min-w-0">
-                            <span className="block truncate" title={trade.symbol}>{trade.symbol}</span>
-                            {trade.source === "snipe" ? (
-                              <span className="mt-0.5 block font-normal text-mute">{t.snipe}</span>
-                            ) : trade.isSimulated ? (
-                              <span className="mt-0.5 block font-normal text-mute">{t.test}</span>
-                            ) : null}
-                          </span>
-                        </button>
-                      </td>
-                      <td>
-                        <p className="max-w-[14rem] truncate text-sm" title={tr(trade.profileName)}>{tr(trade.profileName)}</p>
-                        <p className="mt-0.5 flex items-center gap-2 text-mute">
-                          <span className="tabular-nums">{shortMint(trade.mint)}</span>
-                          <CopyMintButton mint={trade.mint} />
-                          <TokenLinks mint={trade.mint} pairUrl={trade.pairUrl} />
-                        </p>
-                      </td>
-                      <td className="text-sm">
-                        <span className="block tabular-nums">{formatPrice(trade.entryPriceUsd)}</span>
-                        <span className="block text-mute tabular-nums">{formatTime(trade.openedAt)}</span>
-                      </td>
-                      <td className="text-sm tabular-nums">{trade.sizeSol.toFixed(2)} SOL</td>
-                      <td className="text-sm tabular-nums">{trade.entrySlippagePct.toFixed(1)}%</td>
-                      <td className="text-sm">
-                        <TradeStatus trade={trade} />
-                      </td>
-                      <td className={`text-right text-sm font-medium tabular-nums ${toneClass(deltaTone(pnl))}`}>
-                        {formatSol(pnl, true)}
-                        <span className="mt-0.5 block font-normal">{formatPct(pnlPct, 1)}</span>
-                      </td>
-                    </tr>
-                    {expanded ? (
+
+        {shown.length === 0 ? (
+          <p className="mt-4 text-base text-mute">{rows.length ? t.nothingInFilter : t.logEmpty}</p>
+        ) : (
+          <Sheet>
+            <table>
+              <thead>
+                <tr>
+                  <th>{copy.coin}</th>
+                  <th>{copy.by}</th>
+                  <th>{copy.bought}</th>
+                  <th>{copy.status}</th>
+                  <th className="text-right">{copy.result}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((row) => {
+                  const expanded = openId === row.key;
+                  const name: ReactNode = (
+                    <>
+                      <TokenAvatar symbol={row.symbol} mint={row.mint} />
+                      <span className="font-medium">{row.symbol}</span>
+                    </>
+                  );
+                  return (
+                    <Fragment key={row.key}>
                       <tr>
-                        <td colSpan={7} className="wrap">
-                          <Detail
-                            trade={trade}
-                            mark={markOf(trade)}
-                            closing={closingId === trade.id}
-                            onClose={() => {
-                              setClosingId(trade.id);
-                              onCloseTrade(trade.id);
-                              window.setTimeout(() => setClosingId(null), 250);
-                            }}
-                          />
+                        <td>
+                          <span className="flex items-center gap-2">
+                            {row.trade ? (
+                              <button
+                                type="button"
+                                aria-expanded={expanded}
+                                onClick={() => setOpenId(expanded ? null : row.key)}
+                                className="flex items-center gap-2 text-left"
+                              >
+                                {expanded ? (
+                                  <ChevronDown className="size-4 shrink-0 text-mute" />
+                                ) : (
+                                  <ChevronRight className="size-4 shrink-0 text-mute" />
+                                )}
+                                {name}
+                              </button>
+                            ) : (
+                              <span className="flex items-center gap-2 pl-6">{name}</span>
+                            )}
+                            <TokenLinks mint={row.mint} pairUrl={row.pairUrl} />
+                          </span>
+                        </td>
+                        <td className="text-sm">
+                          <span className="block">
+                            {byName[row.by]}
+                            {row.note ? <span className="text-mute"> · {row.note}</span> : null}
+                          </span>
+                          <span className="block text-mute tabular-nums">{row.amount}</span>
+                        </td>
+                        <td className="text-sm tabular-nums">
+                          <span className="block">{when(row.at)}</span>
+                          {row.trade ? (
+                            <span className="block text-mute">
+                              {formatPrice(row.trade.entryPriceUsd)}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="text-sm">{row.status}</td>
+                        <td
+                          className={`text-right text-sm font-medium tabular-nums ${toneClass(deltaTone(row.pct))}`}
+                        >
+                          {formatPct(row.pct, 1)}
+                          {row.trade ? (
+                            <span className="block font-normal">
+                              {formatSol(combinedPnl(row.trade, markOf(row.trade)), true)}
+                            </span>
+                          ) : null}
                         </td>
                       </tr>
-                    ) : null}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </Sheet>
-      )}
+                      {expanded && row.trade ? (
+                        <tr>
+                          <td colSpan={5} className="wrap">
+                            <Detail
+                              trade={row.trade}
+                              mark={markOf(row.trade)}
+                              closing={closingId === row.key}
+                              onClose={() => {
+                                setClosingId(row.key);
+                                onCloseTrade(row.key);
+                                window.setTimeout(() => setClosingId(null), 250);
+                              }}
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Sheet>
+        )}
+      </div>
     </div>
   );
-}
-
-function TradeStatus({ trade }: { trade: ShadowTrade }) {
-  const { t } = useI18n();
-  if (trade.status === "OPEN" && trade.costRecovered) {
-    return <span>{fill(t.moonbagShare, { pct: Math.round(trade.remainingRatio * 100) })}</span>;
-  }
-  if (trade.status === "OPEN") return <span>{t.open}</span>;
-  return <span className="text-mute">{t.closed}</span>;
 }
 
 function Detail({
@@ -188,16 +326,23 @@ function Detail({
       {trade.costRecovered ? (
         <>
           <p>
-            <span className="font-medium">{fill(t.costRecovery, { pct: Math.round((1 - trade.remainingRatio) * 100) })}</span>
+            <span className="font-medium">
+              {fill(t.costRecovery, { pct: Math.round((1 - trade.remainingRatio) * 100) })}
+            </span>
             <span className="mt-1 block text-mute">
               {recoverFill
-                ? fill(t.recoveredAt, { sol: trade.realizedSol.toFixed(4), price: formatPrice(recoverFill.priceUsd) })
+                ? fill(t.recoveredAt, {
+                    sol: trade.realizedSol.toFixed(4),
+                    price: formatPrice(recoverFill.priceUsd),
+                  })
                 : fill(t.recovered, { sol: trade.realizedSol.toFixed(4) })}
             </span>
           </p>
           <p>
             <span className="font-medium">
-              {fill(trade.status === "OPEN" ? t.moonbagOpen : t.moonbagClosed, { pct: Math.round(trade.remainingRatio * 100) })}
+              {fill(trade.status === "OPEN" ? t.moonbagOpen : t.moonbagClosed, {
+                pct: Math.round(trade.remainingRatio * 100),
+              })}
             </span>
             <span className={`mt-1 block tabular-nums ${toneClass(deltaTone(bag))}`}>
               {fill(t.markPnl, { price: formatPrice(mark), pnl: formatSol(bag, true) })}
@@ -208,21 +353,33 @@ function Detail({
         <p>
           <span className="font-medium">{t.position}</span>
           <span className="mt-1 block text-mute">
-            {fill(t.markTrigger, { price: formatPrice(mark), pct: formatPct(trade.triggerChange1mPct, 1) })}
+            {fill(t.markTrigger, {
+              price: formatPrice(mark),
+              pct: formatPct(trade.triggerChange1mPct, 1),
+            })}
             {trade.closeReason ? ` · ${tr(trade.closeReason)}` : ""}
           </span>
         </p>
       )}
       {trade.horizonMarks.length > 0 ? (
         <p className="text-xs text-mute tabular-nums">
-          {trade.horizonMarks.map((item) => fill(t.horizon, { min: item.horizonSec / 60, pct: formatPct(item.changePct, 1) })).join(", ")}
+          {trade.horizonMarks
+            .map((item) =>
+              fill(t.horizon, { min: item.horizonSec / 60, pct: formatPct(item.changePct, 1) }),
+            )
+            .join(", ")}
         </p>
       ) : (
         <p className="text-xs text-mute">{t.horizonNote}</p>
       )}
       {trade.status === "OPEN" ? (
         <>
-          <button type="button" disabled={closing} onClick={() => setConfirmClose(true)} className="btn-line disabled:opacity-50">
+          <button
+            type="button"
+            disabled={closing}
+            onClick={() => setConfirmClose(true)}
+            className="btn-line disabled:opacity-50"
+          >
             {closing ? t.closing : t.closePaper}
           </button>
           <ConfirmDialog

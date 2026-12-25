@@ -7,7 +7,7 @@ import { fill, LangProvider, useI18n } from "@/lib/solpulse/i18n";
 import { ThemeProvider } from "@/lib/solpulse/theme";
 import { SideRail, type NavTab } from "./nav";
 import { LiveFeed } from "./live-feed";
-import { ShadowLog } from "./shadow-log";
+import { PaperLog } from "./shadow-log";
 import { OfficeView } from "./office-view";
 import { ConnectionsView } from "./connections";
 import { CopiedToast } from "./primitives";
@@ -32,7 +32,6 @@ function Bench() {
   const [simulating, setSimulating] = useState(false);
 
   const tokens = useBench((state) => state.tokens);
-  const profiles = useBench((state) => state.profiles);
   const trades = useBench((state) => state.trades);
   const events = useBench((state) => state.events);
   const wallet = useWallet((state) => state.address);
@@ -95,7 +94,6 @@ function Bench() {
           <LiveFeed
             tokens={tokens}
             events={events}
-            profiles={profiles}
             simulating={simulating}
             simNotice={notice}
             wallet={wallet}
@@ -114,7 +112,7 @@ function Bench() {
         {tab === "office" ? <OfficeView /> : null}
         {tab === "shadow" || tab === "connections" ? (
           <div className="px-4 py-6 md:px-8">
-            {tab === "shadow" ? <ShadowLog trades={trades} tokensByMint={tokensByMint} onCloseTrade={(id) => useBench.getState().closeTrade(id)} /> : null}
+            {tab === "shadow" ? <PaperLog trades={trades} tokensByMint={tokensByMint} onCloseTrade={(id) => useBench.getState().closeTrade(id)} /> : null}
             {tab === "connections" ? <ConnectionsView /> : null}
           </div>
         ) : null}

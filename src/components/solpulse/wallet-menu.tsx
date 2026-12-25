@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ChevronsUpDown, Copy, ExternalLink, LogOut, RefreshCw } from "lucide-react";
+import { ChevronsUpDown, CircleArrowOutUpRight, Copy, LogOut, RefreshCw } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { shortAddress, useWallet } from "@/lib/solpulse/wallet";
 import { copyText } from "./primitives";
@@ -61,7 +61,7 @@ export function WalletMenu({ collapsed, onDisconnect }: { collapsed: boolean; on
           </Menu.Item>
           <Menu.Item asChild>
             <a href={`https://solscan.io/account/${address}`} target="_blank" rel="noreferrer noopener">
-              <ExternalLink className="size-4" strokeWidth={1.5} aria-hidden="true" />
+              <CircleArrowOutUpRight className="size-4" strokeWidth={1.5} aria-hidden="true" />
               {t.walletExplorer}
             </a>
           </Menu.Item>

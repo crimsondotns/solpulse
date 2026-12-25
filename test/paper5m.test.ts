@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { closes, PaperStore, PaperTrader, read, stats, type Reading, type Sample } from "../src/swap/paper5m.js";
+import { closes, ofAge, PaperStore, PaperTrader, read, stats, type Reading, type Sample } from "../src/swap/paper5m.js";
 import { USDC } from "../src/swap/market.js";
+import { withWarmup } from "../src/swap/warmup.js";
 
 const sample = (t: number, usdPrice: number): Sample => ({ t, usdPrice, liquidity: 50_000, buyVolume: 1, sellVolume: 1 });
 /** One sample per 5-minute bar. */
@@ -24,6 +25,14 @@ describe("5m paper trader", () => {
     expect(at([...before, 200, 201]).signal).toBe(false); // already crossed
     expect(at([...before, 151]).up).toBe(false); // up less than 1% over the hour
     expect(at(slide.slice(0, 99))).toMatchObject({ rsi: null, up: false, signal: false });
+  });
+
+  it("only lets coins at least 3 days old be bought", () => {
+    const reading: Reading = { mint: "a", symbol: "a", source: "picked", bars: 120, rsi: 31, change1hPct: 2, up: true, signal: true };
+    const now = 1_000_000;
+    expect(ofAge(reading, now - 3 * 86_400, now)).toMatchObject({ up: true, signal: true, ageDays: 3 });
+    expect(ofAge(reading, now - 2.9 * 86_400, now)).toMatchObject({ up: false, signal: false });
+    expect(ofAge(reading, undefined, now)).toMatchObject({ up: false, signal: false, ageDays: null });
   });
 
   it("buys with random controls, never doubles an open coin, and sells at the target", async () => {
@@ -68,5 +77,34 @@ describe("5m paper trader", () => {
     await trader.poll(4000);
     expect(store.trades()[0]).toMatchObject({ status: "loss", late: 1 });
     store.shutdown();
+  });
+});
+
+describe("warm-up from past candles", () => {
+  const candle = (bar: number, c: number) => ({ t: bar * 300, o: c, h: c, l: c, c, v: 1 });
+  const candles = Array.from({ length: 120 }, (_, bar) => candle(bar, 100));
+  const recorded = Array.from({ length: 20 }, (_, i) => sample((100 + i) * 300 + 240, 101));
+  const barEnd = 120 * 300;
+
+  it("fills only the older bars, at the recorder's price level", () => {
+    const { samples, warmBars } = withWarmup(recorded, candles, barEnd);
+    expect(warmBars).toBe(100);
+    const bars = closes(samples, barEnd);
+    expect(bars).toHaveLength(120);
+    expect(bars[0]).toBeCloseTo(101); // scaled by 1.01
+  });
+
+  it("never fills the last 13 bars", () => {
+    const short = recorded.slice(-7); // the recorder was off just before these
+    expect(withWarmup(short, candles, barEnd).warmBars).toBe(120 - 13);
+    expect(closes(withWarmup(short, candles, barEnd).samples, barEnd)).toHaveLength(7);
+  });
+
+  it("leaves a coin alone when the two sources disagree", () => {
+    const off = recorded.map((s) => ({ ...s, usdPrice: 110 }));
+    expect(withWarmup(off, candles, barEnd).warmBars).toBe(0);
+    const noisy = recorded.map((s, i) => ({ ...s, usdPrice: i % 2 ? 98 : 102 }));
+    expect(withWarmup(noisy, candles, barEnd).warmBars).toBe(0);
+    expect(withWarmup(recorded.slice(0, 5), candles, barEnd).warmBars).toBe(0);
   });
 });

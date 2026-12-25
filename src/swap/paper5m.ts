@@ -6,6 +6,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { USDC, type Market } from "./market.js";
 import { FEE_USD, STAKE_USD, STOP_PCT, TAKE_PROFIT_PCT } from "./signals.js";
+import type { TokenSocial } from "../lib/solpulse/types.js";
 
 export const BAR_SEC = 300;
 // RSI from fewer bars disagrees with the backtest: 48 bars matched 28 of its 32 signals, 100 matched 31.
@@ -17,6 +18,7 @@ export const MAX_EMPTY_BARS = 3; // a longer gap starts the series again
 export const HOLD_SEC = 86_400;
 export const MIN_LIQUIDITY_USD = 20_000;
 export const CONTROLS = 2;
+export const MIN_AGE_DAYS = 3;
 
 export interface Sample {
   t: number;
@@ -35,6 +37,8 @@ export interface Reading {
   change1hPct: number | null;
   up: boolean; // passes the 1 h filter and is tradable, so it can also be a random control
   signal: boolean;
+  warm?: number; // bars behind it taken from past candles, not the recorder
+  ageDays?: number | null; // since the coin's first pool; null when unknown
 }
 
 /** Wilder RSI(14), seeded the same way as the backtest. */
@@ -56,7 +60,8 @@ export function rsi(closes: number[], n = 14): number[] {
  */
 export function closes(samples: Sample[], barEnd: number): number[] {
   const last = new Map<number, number>();
-  for (const s of samples) if (s.t < barEnd && s.usdPrice) last.set(Math.floor(s.t / BAR_SEC), s.usdPrice);
+  for (const s of samples)
+    if (s.t < barEnd && s.usdPrice) last.set(Math.floor(s.t / BAR_SEC), s.usdPrice);
   const end = barEnd / BAR_SEC - 1;
   if (!last.has(end)) return [];
   let out: number[] = [];
@@ -75,7 +80,13 @@ export function closes(samples: Sample[], barEnd: number): number[] {
   return out;
 }
 
-export function read(mint: string, symbol: string, source: string, samples: Sample[], barEnd: number): Reading {
+export function read(
+  mint: string,
+  symbol: string,
+  source: string,
+  samples: Sample[],
+  barEnd: number,
+): Reading {
   const c = closes(samples, barEnd);
   const n = c.length;
   const r = rsi(c);
@@ -96,6 +107,68 @@ export function read(mint: string, symbol: string, source: string, samples: Samp
     change1hPct: change,
     up,
     signal: up && r[n - 1] >= 30 && r[n - 2] < 30,
+  };
+}
+
+/** The user only trades coins at least this old. An unknown age does not pass. */
+export function ofAge(reading: Reading, bornSec: number | undefined, barEnd: number): Reading {
+  const ageDays = bornSec ? (barEnd - bornSec) / 86_400 : null;
+  const old = ageDays !== null && ageDays >= MIN_AGE_DAYS;
+  return { ...reading, ageDays, up: reading.up && old, signal: reading.signal && old };
+}
+
+export const CHART_BARS = 60;
+
+/** What the office wall draws for one coin: its reading plus the bars behind it. */
+export interface Chart extends Reading {
+  candles: { o: number; h: number; l: number; c: number }[];
+  rsiLine: (number | null)[];
+  target: number | null; // the price the 1 h filter needs
+}
+
+/** Who the coin is and what it costs now, from the recorder's latest data. */
+export interface Profile {
+  name: string | null;
+  price: number | null;
+  priceAt: number | null;
+  mcap: number | null;
+  liquidity: number | null;
+  holders: number | null;
+  socials: TokenSocial[];
+}
+
+/** Links are written by whoever made the coin, so only https addresses get through. */
+export function socialsOf(
+  token: { website?: string; twitter?: string; telegram?: string } | undefined,
+): TokenSocial[] {
+  return (["website", "twitter", "telegram"] as const).flatMap((key) => {
+    const url = token?.[key];
+    return url?.startsWith("https://")
+      ? [{ kind: key === "twitter" ? ("x" as const) : key, url }]
+      : [];
+  });
+}
+
+/** Candles come from one sample a minute, so their wicks are shorter than an exchange's. */
+export function chart(reading: Reading, samples: Sample[], barEnd: number): Chart {
+  const c = closes(samples, barEnd);
+  const from = Math.max(0, c.length - CHART_BARS);
+  const buckets = new Map<number, number[]>();
+  for (const s of samples) {
+    if (s.t >= barEnd || !s.usdPrice) continue;
+    const b = Math.floor(s.t / BAR_SEC);
+    buckets.set(b, [...(buckets.get(b) ?? []), s.usdPrice]);
+  }
+  const candles = c.slice(from).map((close, i) => {
+    const prices = buckets.get(barEnd / BAR_SEC - c.length + from + i) ?? [close];
+    return { o: prices[0], h: Math.max(...prices), l: Math.min(...prices), c: close };
+  });
+  const r = rsi(c);
+  return {
+    ...reading,
+    candles,
+    rsiLine: r.slice(from).map((v, i) => (from + i < 14 ? null : v)),
+    target: c.length > 12 ? c[c.length - 13] * 1.01 : null,
   };
 }
 
@@ -120,6 +193,7 @@ export interface Trade {
   late: number; // 1: closed after a stretch with no quote, so not at the barrier
   closedAt: number | null;
   pnlPct: number | null;
+  warmBars: number; // how much of the RSI history at entry came from past candles
 }
 
 export class PaperStore {
@@ -138,17 +212,24 @@ export class PaperStore {
         UNIQUE (grp, mint, barT)
       );
     `);
+    const columns = this.db.prepare("PRAGMA table_info(trades)").all() as { name: string }[];
+    if (!columns.some((c) => c.name === "warmBars"))
+      this.db.exec("ALTER TABLE trades ADD COLUMN warmBars INTEGER NOT NULL DEFAULT 0");
   }
 
   isOpen(grp: Group, mint: string): boolean {
-    return this.db.prepare("SELECT 1 FROM trades WHERE grp = ? AND mint = ? AND status = 'open'").get(grp, mint) !== undefined;
+    return (
+      this.db
+        .prepare("SELECT 1 FROM trades WHERE grp = ? AND mint = ? AND status = 'open'")
+        .get(grp, mint) !== undefined
+    );
   }
 
   add(t: Omit<Trade, "id" | "strikes" | "seenAt" | "late" | "closedAt" | "pnlPct">): void {
     this.db
       .prepare(
-        `INSERT OR IGNORE INTO trades (grp, mint, symbol, source, barT, loggedAt, tokensRaw, roundTripPct, markPct, status, seenAt)
-         VALUES (@grp, @mint, @symbol, @source, @barT, @loggedAt, @tokensRaw, @roundTripPct, @markPct, @status, @loggedAt)`
+        `INSERT OR IGNORE INTO trades (grp, mint, symbol, source, barT, loggedAt, tokensRaw, roundTripPct, markPct, status, seenAt, warmBars)
+         VALUES (@grp, @mint, @symbol, @source, @barT, @loggedAt, @tokensRaw, @roundTripPct, @markPct, @status, @loggedAt, @warmBars)`,
       )
       .run(t);
   }
@@ -158,7 +239,9 @@ export class PaperStore {
   }
 
   mark(id: number, markPct: number, seenAt: number): void {
-    this.db.prepare("UPDATE trades SET markPct = ?, strikes = 0, seenAt = ? WHERE id = ?").run(markPct, seenAt, id);
+    this.db
+      .prepare("UPDATE trades SET markPct = ?, strikes = 0, seenAt = ? WHERE id = ?")
+      .run(markPct, seenAt, id);
   }
 
   strike(id: number, strikes: number): void {
@@ -166,7 +249,11 @@ export class PaperStore {
   }
 
   close(id: number, status: Status, pnlPct: number, now: number, late = false): void {
-    this.db.prepare("UPDATE trades SET status = ?, markPct = ?, pnlPct = ?, closedAt = ?, late = ? WHERE id = ?").run(status, pnlPct, pnlPct, now, late ? 1 : 0, id);
+    this.db
+      .prepare(
+        "UPDATE trades SET status = ?, markPct = ?, pnlPct = ?, closedAt = ?, late = ? WHERE id = ?",
+      )
+      .run(status, pnlPct, pnlPct, now, late ? 1 : 0, id);
   }
 
   shutdown(): void {
@@ -179,7 +266,7 @@ export class PaperTrader {
     private readonly market: Pick<Market, "quote">,
     private readonly store: PaperStore,
     private readonly log: (msg: string) => void = console.log,
-    private readonly random: () => number = Math.random
+    private readonly random: () => number = Math.random,
   ) {}
 
   /** Buys every coin that signalled on this bar, each time with random coins to compare against. */
@@ -187,9 +274,18 @@ export class PaperTrader {
     for (const r of readings) {
       if (!r.signal || this.store.isOpen("RULE", r.mint)) continue;
       if (!(await this.buy("RULE", r, barT, now))) continue;
-      const pool = readings.filter((x) => x.up && x.mint !== r.mint && !this.store.isOpen("RANDOM", x.mint));
-      if (pool.length < CONTROLS) this.log(`[paper] only ${pool.length} coin(s) to compare ${r.symbol} against`);
-      for (let n = 0; n < CONTROLS && pool.length; n++) await this.buy("RANDOM", pool.splice(Math.floor(this.random() * pool.length), 1)[0], barT, now);
+      const pool = readings.filter(
+        (x) => x.up && x.mint !== r.mint && !this.store.isOpen("RANDOM", x.mint),
+      );
+      if (pool.length < CONTROLS)
+        this.log(`[paper] only ${pool.length} coin(s) to compare ${r.symbol} against`);
+      for (let n = 0; n < CONTROLS && pool.length; n++)
+        await this.buy(
+          "RANDOM",
+          pool.splice(Math.floor(this.random() * pool.length), 1)[0],
+          barT,
+          now,
+        );
     }
   }
 
@@ -197,7 +293,15 @@ export class PaperTrader {
   private async buy(grp: Group, r: Reading, barT: number, now: number): Promise<boolean> {
     const tokens = await this.market.quote(USDC, r.mint, BigInt(STAKE_USD * 1_000_000));
     const back = tokens ? await this.market.quote(r.mint, USDC, tokens) : tokens;
-    const trade = { grp, mint: r.mint, symbol: r.symbol, source: r.source, barT, loggedAt: now };
+    const trade = {
+      grp,
+      mint: r.mint,
+      symbol: r.symbol,
+      source: r.source,
+      barT,
+      loggedAt: now,
+      warmBars: r.warm ?? 0,
+    };
     if (tokens === null || back === null) {
       this.store.add({ ...trade, tokensRaw: "0", roundTripPct: 0, markPct: 0, status: "missed" });
       this.log(`[paper] missed ${grp} ${r.symbol}: no quote`);
@@ -240,7 +344,14 @@ export class PaperTrader {
       }
       const value = pnl(out);
       const move = (Number(out) / 1_000_000 / (STAKE_USD * (1 - t.roundTripPct / 100)) - 1) * 100;
-      const status = move >= TAKE_PROFIT_PCT ? "win" : move <= STOP_PCT ? "loss" : now - t.loggedAt >= HOLD_SEC ? "time" : null;
+      const status =
+        move >= TAKE_PROFIT_PCT
+          ? "win"
+          : move <= STOP_PCT
+            ? "loss"
+            : now - t.loggedAt >= HOLD_SEC
+              ? "time"
+              : null;
       if (status) {
         this.store.close(t.id, status, value, now, late);
         this.log(`[paper] ${t.grp} sell ${t.symbol} ${value.toFixed(1)}%${late ? " (late)" : ""}`);
@@ -268,4 +379,19 @@ export function stats(trades: Trade[], grp: Group) {
     mean: mean(done),
     meanWithoutBest3: mean(done.slice(3)),
   };
+}
+
+/** What `pnpm paper` serves and the app's 5m bot page draws. */
+export interface PaperSnapshot {
+  now: number;
+  lastSnapshot: number;
+  barAt: number;
+  minBars: number;
+  coins: number;
+  ready: number;
+  longest: number;
+  up: Reading[];
+  charts: (Chart & { profile: Profile })[];
+  stats: Record<Group, ReturnType<typeof stats>>;
+  trades: Trade[];
 }

@@ -150,6 +150,10 @@ export default defineConfig(({ command, isPreview }) => ({
     host: "0.0.0.0",
     port: 8080,
     strictPort: true,
+    // The 5m bot page reads `pnpm paper` through the app, so no second web page.
+    proxy: {
+      "^/api/paper5m$": { target: `http://127.0.0.1:${process.env.PAPER_PORT || 8790}`, rewrite: () => "/data" },
+    },
   },
   preview: {
     host: "127.0.0.1",

@@ -291,7 +291,8 @@ export function createBench(now = Date.now()): BenchData {
       profile(
         {
           ...EMPTY_PROFILE,
-          name: "Established 5m breakout",
+          name: "Manual order",
+          minPoolAgeDays: 3, // the user's rule, same as the 5m bot
         },
         now,
         "strat_breakout",
@@ -601,68 +602,7 @@ function settleTrades(state: BenchData, tokens: LiveTokenSnapshot[], now: number
   });
 }
 
-function signalsFor(
-  state: BenchData,
-  tokens: LiveTokenSnapshot[],
-  trades: ShadowTrade[],
-  previous: Map<string, number | null>,
-  now: number,
-): { trades: ShadowTrade[]; events: TriggerEvent[] } {
-  let nextTrades = trades;
-  let events = state.events;
-  for (const profile of state.profiles) {
-    if (!profile.enabled) continue;
-    for (const token of tokens) {
-      const prev = previous.get(token.mint);
-      const next = token.change1mPct;
-      const crossed =
-        prev !== null &&
-        prev !== undefined &&
-        next !== null &&
-        prev < profile.minChange1mPct &&
-        next >= profile.minChange1mPct;
-      if (!crossed) continue;
-      const reason = rejectionReason(profile, token, nextTrades, now);
-      if (reason) {
-        events = pushEvent(events, {
-          id: id("ev"),
-          profileId: profile.id,
-          profileName: profile.name,
-          mint: token.mint,
-          symbol: token.symbol,
-          change1mPct: next,
-          priceUsd: token.priceUsd,
-          liquidityUsd: token.liquidityUsd,
-          poolAgeDays: token.poolAgeDays,
-          decision: "REJECTED",
-          reason,
-          ts: now,
-        });
-        continue;
-      }
-      const trade = openTrade(profile, token, now, false);
-      nextTrades = [trade, ...nextTrades];
-      events = pushEvent(events, {
-        id: id("ev"),
-        profileId: profile.id,
-        profileName: profile.name,
-        mint: token.mint,
-        symbol: token.symbol,
-        change1mPct: next,
-        priceUsd: token.priceUsd,
-        liquidityUsd: token.liquidityUsd,
-        poolAgeDays: token.poolAgeDays,
-        decision: "TRIGGERED",
-        reason: `Paper entry ${profile.tradeSizeSol} SOL · not a live swap`,
-        ts: now,
-      });
-    }
-  }
-  return { trades: nextTrades, events };
-}
-
 export function applyDexFeed(state: BenchData, rows: DexRow[], now = Date.now()): BenchData {
-  const previous = new Map(state.tokens.map((token) => [token.mint, token.change1mPct]));
   const live = rows.map((row) => rowToSnapshot(row, now));
   const seen = new Set(live.map((token) => token.mint));
   const held = state.tokens.filter(
@@ -670,13 +610,11 @@ export function applyDexFeed(state: BenchData, rows: DexRow[], now = Date.now())
   );
   const tokens = [...live, ...held];
   const trades = settleTrades(state, tokens, now);
-  const signaled = state.feedLive ? signalsFor(state, tokens, trades, previous, now) : { trades, events: state.events };
   return {
     ...state,
     tokens,
     histories: {},
-    trades: signaled.trades,
-    events: signaled.events,
+    trades,
     feedLive: true,
     feedError: null,
     lastTickTs: now,
@@ -694,7 +632,6 @@ export function advanceBench(state: BenchData, now = Date.now()): BenchData {
   }
   const elapsed = state.elapsedSec + 1;
   const histories: Record<string, number[]> = { ...state.histories };
-  const previous = new Map(state.tokens.map((token) => [token.mint, token.change1mPct]));
 
   const tokens = state.tokens.map((token) => {
     const spec = SPEC_BY_MINT.get(token.mint);
@@ -714,7 +651,7 @@ export function advanceBench(state: BenchData, now = Date.now()): BenchData {
   });
 
   const profileById = new Map(state.profiles.map((item) => [item.id, item]));
-  let trades = state.trades.map((trade) => {
+  const trades = state.trades.map((trade) => {
     const token = tokens.find((item) => item.mint === trade.mint);
     const rules = profileById.get(trade.profileId) ?? {
       ...EMPTY_PROFILE,
@@ -726,65 +663,7 @@ export function advanceBench(state: BenchData, now = Date.now()): BenchData {
     return advanceTrade(trade, rules, token?.priceUsd ?? trade.entryPriceUsd, now);
   });
 
-  let events = state.events;
-  for (const profile of state.profiles) {
-    if (!profile.enabled) continue;
-    for (const token of tokens) {
-      const prev = previous.get(token.mint);
-      const next = token.change1mPct;
-      const crossed =
-        prev !== null &&
-        prev !== undefined &&
-        next !== null &&
-        prev < profile.minChange1mPct &&
-        next >= profile.minChange1mPct;
-      if (!crossed) continue;
-      const reason = rejectionReason(profile, token, trades, now);
-      if (reason) {
-        events = pushEvent(events, {
-          id: id("ev"),
-          profileId: profile.id,
-          profileName: profile.name,
-          mint: token.mint,
-          symbol: token.symbol,
-          change1mPct: next,
-          priceUsd: token.priceUsd,
-          liquidityUsd: token.liquidityUsd,
-          poolAgeDays: token.poolAgeDays,
-          decision: "REJECTED",
-          reason,
-          ts: now,
-        });
-        continue;
-      }
-      const trade = openTrade(profile, token, now, false);
-      trades = [trade, ...trades];
-      events = pushEvent(events, {
-        id: id("ev"),
-        profileId: profile.id,
-        profileName: profile.name,
-        mint: token.mint,
-        symbol: token.symbol,
-        change1mPct: next,
-        priceUsd: token.priceUsd,
-        liquidityUsd: token.liquidityUsd,
-        poolAgeDays: token.poolAgeDays,
-        decision: "TRIGGERED",
-        reason: `Paper entry ${profile.tradeSizeSol} SOL · not a live swap`,
-        ts: now,
-      });
-    }
-  }
-
-  return {
-    ...state,
-    tokens,
-    histories,
-    trades,
-    events,
-    elapsedSec: elapsed,
-    lastTickTs: now,
-  };
+  return { ...state, tokens, histories, trades, elapsedSec: elapsed, lastTickTs: now };
 }
 
 export function testSignal(state: BenchData, now = Date.now()): { state: BenchData; notice: string } {

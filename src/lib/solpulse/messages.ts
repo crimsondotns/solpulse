@@ -6,6 +6,7 @@
 const EXACT: Record<string, string> = {
   "Established 5m breakout": "เบรกเอาต์ 5 นาที เหรียญที่อยู่ตัวแล้ว",
   "Deep liquidity only": "เฉพาะสภาพคล่องสูง",
+  "Manual order": "สั่งเอง",
 
   "5m window still warming": "ข้อมูล 5 นาทียังเก็บไม่ครบ",
   "Tick marked unreliable": "ราคาล่าสุดไม่น่าเชื่อถือ",

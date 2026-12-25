@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, Wallet } from "lucide-react";
+import { CircleArrowOutUpRight, Wallet } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { connectWallet, useWallet } from "@/lib/solpulse/wallet";
 
@@ -103,7 +103,7 @@ function PickerDialog() {
                     <span className="wallet-name">{item.name}</span>
                     <span className="wallet-hint">
                       {t.walletInstall}
-                      <ArrowUpRight className="size-4" strokeWidth={1.5} aria-hidden="true" />
+                      <CircleArrowOutUpRight className="size-4" strokeWidth={1.5} aria-hidden="true" />
                     </span>
                   </a>
                 </li>

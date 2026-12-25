@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { CandlestickChart, Check, Copy, ScanSearch } from "lucide-react";
+import { Check, CircleArrowOutUpRight, Copy, ScanSearch } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
+import type { TokenSocial } from "@/lib/solpulse/types";
 
 export function ReticleMark({ size = 22 }: { size?: number }) {
   return (
@@ -19,8 +20,17 @@ export function ReticleMark({ size = 22 }: { size?: number }) {
 
 function SolanaBadge() {
   return (
-    <span className="absolute -right-2 -bottom-1.5 flex size-5 items-center justify-center overflow-hidden rounded-full bg-canvas" title="Solana">
-      <img src="/tokens/solana.webp" alt="" width={20} height={20} className="size-3.5 object-contain" />
+    <span
+      className="absolute -right-2 -bottom-1.5 flex size-5 items-center justify-center overflow-hidden rounded-full bg-canvas"
+      title="Solana"
+    >
+      <img
+        src="/tokens/solana.webp"
+        alt=""
+        width={20}
+        height={20}
+        className="size-3.5 object-contain"
+      />
     </span>
   );
 }
@@ -37,7 +47,9 @@ export function TokenAvatar({ mint }: { symbol: string; mint?: string }) {
       <span className="inline-flex size-7 rounded-full bg-wash" aria-hidden="true" />
     ) : (
       <>
-        {ready ? null : <span className="shimmer absolute inset-0 rounded-full" aria-hidden="true" />}
+        {ready ? null : (
+          <span className="shimmer absolute inset-0 rounded-full" aria-hidden="true" />
+        )}
         <img
           src={`https://cdn.dexscreener.com/tokens/solana/${mint}.png`}
           alt=""
@@ -97,7 +109,10 @@ export function CopiedToast() {
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
-      <p className={`toast frost rounded-full px-4 py-2 text-sm text-ink ${visible ? "toast-in" : "toast-out"}`} role="status">
+      <p
+        className={`toast frost rounded-full px-4 py-2 text-sm text-ink ${visible ? "toast-in" : "toast-out"}`}
+        role="status"
+      >
         {t.copied}
       </p>
     </div>
@@ -138,7 +153,11 @@ export function CopyMintButton({ mint }: { mint: string }) {
       className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink"
       aria-label={copied ? t.copied : t.copyMint}
     >
-      {copied ? <Check className="size-4" strokeWidth={1.5} /> : <Copy className="size-4" strokeWidth={1.5} />}
+      {copied ? (
+        <Check className="size-4" strokeWidth={1.5} />
+      ) : (
+        <Copy className="size-4" strokeWidth={1.5} />
+      )}
     </button>
   );
 }
@@ -159,7 +178,7 @@ export function TokenLinks({ mint, pairUrl }: { mint: string; pairUrl?: string |
         title="DEX Screener"
         className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink"
       >
-        <CandlestickChart className="size-4" strokeWidth={1.5} />
+        <CircleArrowOutUpRight className="size-4" strokeWidth={1.5} />
       </OutboundLink>
       <OutboundLink
         href={scan}
@@ -202,7 +221,10 @@ export function ConfirmDialog({
   if (!open) return null;
 
   return (
-    <div className="scrim fixed inset-0 z-50 flex items-center justify-center px-4" onClick={onCancel}>
+    <div
+      className="scrim fixed inset-0 z-50 flex items-center justify-center px-4"
+      onClick={onCancel}
+    >
       <div
         role="alertdialog"
         aria-modal="true"
@@ -242,8 +264,75 @@ export function StatusPill({
     warn: "bg-wash text-warn",
   }[tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${styles}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${styles}`}
+    >
       {children}
     </span>
+  );
+}
+
+/** The coin's own links: website, X, Telegram. */
+export function PairSocials({ socials }: { socials: TokenSocial[] }) {
+  const { t } = useI18n();
+  if (!socials?.length) return null;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-mute">
+      {socials.map((social) => (
+        <OutboundLink
+          key={social.kind}
+          href={social.url}
+          aria-label={social.kind === "website" ? t.website : social.kind}
+          onClick={(event) => event.stopPropagation()}
+          className="text-mute hover:text-ink"
+        >
+          <SocialGlyph kind={social.kind} />
+        </OutboundLink>
+      ))}
+    </span>
+  );
+}
+
+function SocialGlyph({ kind }: { kind: TokenSocial["kind"] }) {
+  if (kind === "x") {
+    return (
+      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M9.3 7.1 13.6 2h-1.2L8.8 6.3 5.7 2H2.2l4.5 6.6L2.2 14h1.2l3.9-4.6 3.3 4.6h3.5L9.3 7.1Zm-1.4 1.6-.5-.6-3.6-5.1h1.5l2.9 4.2.5.6 3.8 5.4H11L7.9 8.7Z"
+        />
+      </svg>
+    );
+  }
+  if (kind === "telegram") {
+    return (
+      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M14.3 2.4 1.8 7.2c-.8.3-.8.8-.1 1l3.2 1 7.4-4.7c.4-.2.7 0 .4.3l-6 5.4-.2 3.2c.3 0 .5-.1.6-.3l1.6-1.5 3.3 2.4c.6.3 1 .2 1.2-.6l2.1-10c.2-.9-.3-1.3-1-.1Z"
+        />
+      </svg>
+    );
+  }
+  if (kind === "instagram") {
+    return (
+      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M8 4.6A3.4 3.4 0 1 0 11.4 8 3.4 3.4 0 0 0 8 4.6Zm0 5.6A2.2 2.2 0 1 1 10.2 8 2.2 2.2 0 0 1 8 10.2ZM11.7 4.5a.8.8 0 1 1 .8-.8.8.8 0 0 1-.8.8ZM14 5.3a3.3 3.3 0 0 0-.9-2.4 3.3 3.3 0 0 0-2.4-.9c-.9 0-1.2 0-3.7 0s-2.8 0-3.7.1a3.3 3.3 0 0 0-2.4.9 3.3 3.3 0 0 0-.9 2.4c0 .9 0 1.2-.1 3.7s0 2.8.1 3.7a3.3 3.3 0 0 0 .9 2.4 3.3 3.3 0 0 0 2.4.9c.9 0 1.2 0 3.7 0s2.8 0 3.7-.1a3.3 3.3 0 0 0 2.4-.9 3.3 3.3 0 0 0 .9-2.4c0-.9 0-1.2.1-3.7s0-2.8-.1-3.7Zm-1.2 7.3a1.9 1.9 0 0 1-1.1 1.1c-.7.3-2.5.2-3.7.2s-3 0-3.7-.2a1.9 1.9 0 0 1-1.1-1.1c-.3-.7-.2-2.5-.2-3.7s0-3 .2-3.7a1.9 1.9 0 0 1 1.1-1.1c.7-.3 2.5-.2 3.7-.2s3 0 3.7.2a1.9 1.9 0 0 1 1.1 1.1c.3.7.2 2.5.2 3.7s0 3-.2 3.7Z"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        d="M2.8 8h10.4M8 2.8c1.6 1.5 1.6 8.9 0 10.4M8 2.8c-1.6 1.5-1.6 8.9 0 10.4"
+      />
+    </svg>
   );
 }

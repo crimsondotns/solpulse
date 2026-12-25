@@ -108,6 +108,18 @@ export class LiveMarket implements Market {
     return null;
   }
 
+  /** Finished 5-minute candles of the last day or so, oldest first; null when the source failed. */
+  async candles5m(mint: string, pool: string): Promise<Candle[] | null> {
+    const url = `https://api.geckoterminal.com/api/v2/networks/solana/pools/${pool}/ohlcv/minute?aggregate=5&limit=300&currency=usd&token=${mint}`;
+    const list = await this.ohlcv(url);
+    if (!list?.length) return null;
+    const now = Math.floor(Date.now() / 1000);
+    return list
+      .map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v }))
+      .filter((k) => k.t + 300 <= now && k.c > 0)
+      .sort((a, b) => a.t - b.t);
+  }
+
   async solDailyCloses(): Promise<number[] | null> {
     const now = Date.now();
     const day = Math.floor(now / 86_400_000);

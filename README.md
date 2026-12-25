@@ -46,7 +46,7 @@ No filter or stop can get out ahead of a sudden liquidity pull. Position size is
 
 ## Signal logger (forward paper test)
 
-`pnpm signals` watches the memecoins on the DEX Screener trending feed and records, on every closed 4h bar, the signals defined in `src/swap/signals.ts`, priced with real Jupiter quotes. Dashboard: http://127.0.0.1:8788 (this machine only). A cartoon office view of the same process is at http://127.0.0.1:8788/office, also shown in the web app under "Bot office" while both run on the same machine. No wallet, no transactions. The rules are frozen: changing them restarts the experiment, so delete `data/signals.db`. No verdict before 100 closed A signals.
+`pnpm signals` watches the memecoins on the DEX Screener trending feed and records, on every closed 4h bar, the signals defined in `src/swap/signals.ts`, priced with real Jupiter quotes. Dashboard: http://127.0.0.1:8788 (this machine only). It is the older 4h experiment and is not needed for the app, which shows the 5-minute paper trader below. No wallet, no transactions. The rules are frozen: changing them restarts the experiment, so delete `data/signals.db`. No verdict before 100 closed A signals.
 
 ### Flow data recorder (`pnpm flow`)
 
@@ -60,8 +60,10 @@ Once a minute it records what a price chart does not show for each watched memec
 Runs the current rule on paper from what `pnpm flow` records, so both must be running. It buys when
 RSI14 on 5-minute bars crosses back above 30 while the price is at least 1% above an hour earlier,
 and sells at +30% or -15% in price, or after 24 h. Each rule trade gets two random trades to compare
-against. Prices are real $100 Jupiter quotes; there is no wallet. The page is at
-http://127.0.0.1:8790 and results are kept in `data/paper5m.db`.
+against. Prices are real $100 Jupiter quotes; there is no wallet. Watch it
+in the app (`pnpm dev` on the same machine): trades and scores under Paper log, the chart being read in the Bot office; results are kept in `data/paper5m.db`.
 
-A coin needs 100 bars in a row (8 h 20 min) before it can signal, and again after any stop longer
-than 15 minutes. On past candles this rule was about break-even: it is not shown to make money.
+Only coins whose first pool is at least 3 days old can be bought (or serve as a random comparison).
+A coin needs 100 bars in a row before it can signal. Bars the recorder was not running for are
+fetched from GeckoTerminal (a few minutes for all coins), so a restart costs about an hour, not the
+8 h 20 min it takes to record them. On past candles this rule was about break-even: it is not shown to make money.
