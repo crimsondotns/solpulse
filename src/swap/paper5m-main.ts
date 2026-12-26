@@ -6,7 +6,7 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import Database from "better-sqlite3";
 import { loadConfig } from "../config.js";
-import { answerSettings, loadSettings } from "../notify/alert-settings.js";
+import { answerOrder, answerSettings, loadSettings } from "../notify/alert-settings.js";
 import { PaperAlerts } from "../notify/paper-alerts.js";
 import { sleep } from "../sources/http.js";
 import { SolanaRpcClient } from "../sources/solana-rpc.js";
@@ -238,6 +238,11 @@ await new Promise<void>((resolve) => {
     if (req.url === "/telegram")
       return void answerSettings(req, res, alerts, alertFile).catch((err: Error) => {
         console.error(`[telegram] settings not saved: ${err.message}`);
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
+    if (req.url === "/order")
+      return void answerOrder(req, res, alerts).catch(() => {
         if (!res.headersSent) res.writeHead(500);
         res.end();
       });

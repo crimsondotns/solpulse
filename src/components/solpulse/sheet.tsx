@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-export function Sheet({ children, short = false, tape = false }: { children: ReactNode; short?: boolean; tape?: boolean }) {
+export function Sheet({ children, fill = false, tape = false }: { children: ReactNode; fill?: boolean; tape?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pinX, setPinX] = useState(false);
   const [stuck, setStuck] = useState(false);
@@ -72,7 +72,7 @@ export function Sheet({ children, short = false, tape = false }: { children: Rea
   }, []);
 
   return (
-    <div ref={ref} className={`sheet${short ? " sheet-short" : ""}${tape ? " tape" : ""}${pinX ? " pin-x" : ""}${stuck ? " stuck" : ""}${showX ? " show-x" : ""}`}>
+    <div ref={ref} className={`sheet${fill ? " sheet-fill" : ""}${tape ? " tape" : ""}${pinX ? " pin-x" : ""}${stuck ? " stuck" : ""}${showX ? " show-x" : ""}`}>
       {children}
     </div>
   );

@@ -154,6 +154,7 @@ export default defineConfig(({ command, isPreview }) => ({
     proxy: {
       "^/api/paper5m$": { target: `http://127.0.0.1:${process.env.PAPER_PORT || 8790}`, rewrite: () => "/data" },
       "^/api/paper5m/telegram$": { target: `http://127.0.0.1:${process.env.PAPER_PORT || 8790}`, rewrite: () => "/telegram" },
+      "^/api/paper5m/order$": { target: `http://127.0.0.1:${process.env.PAPER_PORT || 8790}`, rewrite: () => "/order" },
     },
   },
   preview: {

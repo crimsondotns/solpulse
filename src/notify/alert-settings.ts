@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
+import { readStep } from "./order-alert.js";
 import { joinChat, splitChat } from "./chat-ids.js";
 import type { AlertSettings, AlertState, FoundChat, PaperAlerts } from "./paper-alerts.js";
 
@@ -58,6 +59,22 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
     if (body.length > MAX_BODY) throw new Error("too long");
   }
   return JSON.parse(body);
+}
+
+/** A manual paper order, reported by the app's page. Answers at once; Telegram can take longer. */
+export async function answerOrder(
+  req: IncomingMessage,
+  res: ServerResponse,
+  alerts: PaperAlerts,
+): Promise<void> {
+  const reply = (status: number) => void res.writeHead(status).end();
+  if (!allowed(req)) return reply(403);
+  if (req.method !== "POST") return reply(405);
+  if (!req.headers["content-type"]?.startsWith("application/json")) return reply(415);
+  const step = readStep(await readJson(req).catch(() => null));
+  if (!step) return reply(400);
+  void alerts.order(step);
+  reply(204);
 }
 
 /** GET shows the settings, POST saves them and sends a test message, DELETE forgets them. */

@@ -243,7 +243,7 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
     });
 
   return (
-    <div className="space-y-8">
+    <div className="flex flex-col gap-8 px-4 py-6 md:h-full md:px-8 md:*:shrink-0">
       <div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="text-2xl font-medium">{t.paperLog}</h1>
@@ -302,14 +302,14 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
         <p className="mt-3! text-sm! text-pretty">{copy.rule}</p>
       </section>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="flex flex-col gap-4 md:flex-row">
         {cards.map((card) => (
           <button
             key={card.id}
             type="button"
             aria-pressed={only === card.id}
             onClick={() => setOnly(only === card.id ? null : card.id)}
-            className={`flex flex-col items-start rounded-xl border p-4 text-left hover:bg-wash ${only === card.id ? "border-ink" : "border-line"}`}
+            className={`flex flex-1 flex-col items-start rounded-xl border p-4 text-left hover:bg-wash ${only === card.id ? "border-ink" : "border-line"}`}
           >
             <span className="text-sm text-mute">{card.name}</span>
             <span
@@ -323,7 +323,8 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
         ))}
       </div>
 
-      <div>
+      {/* The table takes the height that is left and scrolls inside it. */}
+      <div className="flex flex-col md:min-h-80 md:flex-1 md:shrink!">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex gap-2" role="group" aria-label={t.filterTrades}>
             {(
@@ -350,7 +351,7 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
         {shown.length === 0 ? (
           <p className="mt-4 text-base text-mute">{rows.length ? t.nothingInFilter : t.logEmpty}</p>
         ) : (
-          <Sheet>
+          <Sheet fill>
             <table>
               <thead>
                 <tr>

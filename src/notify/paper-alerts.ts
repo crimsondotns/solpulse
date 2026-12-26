@@ -1,6 +1,7 @@
 import { formatPct, formatPrice } from "../lib/solpulse/format.js";
 import type { Trade } from "../swap/paper5m.js";
 import { STAKE_USD } from "../swap/signals.js";
+import { heldFor, orderText, signedUsd, type OrderStep } from "./order-alert.js";
 
 /** "off": no token. "nochat": a token but no chat id. "failed": Telegram refused or did not answer. */
 export type AlertState = "off" | "nochat" | "checking" | "ok" | "failed";
@@ -29,10 +30,8 @@ export function alertText(t: Trade): string {
   if (t.status === "open")
     return `🟢 ซื้อ ${t.symbol} (เทรดจำลอง)\nราคา ${formatPrice(t.price)}\nเงินจำลอง $${STAKE_USD}\n${link}`;
   const usd = (t.markPct / 100) * STAKE_USD;
-  const money = `${usd < 0 ? "-" : "+"}$${Math.abs(usd).toFixed(2)}`;
-  const hours = ((t.closedAt ?? t.loggedAt) - t.loggedAt) / 3600;
-  const held = hours < 1 ? `${Math.round(hours * 60)} นาที` : `${hours.toFixed(1)} ชม.`;
-  return `${t.markPct < 0 ? "🔴" : "💰"} ขาย ${t.symbol} (เทรดจำลอง)\nผลหลังหักต้นทุน ${formatPct(t.markPct)} (${money})\nเหตุผล: ${WHY[t.status] ?? t.status}\nถือ ${held}\n${link}`;
+  const held = heldFor((t.closedAt ?? t.loggedAt) - t.loggedAt);
+  return `${t.markPct < 0 ? "🔴" : "💰"} ขาย ${t.symbol} (เทรดจำลอง)\nผลหลังหักต้นทุน ${formatPct(t.markPct)} (${signedUsd(usd)})\nเหตุผล: ${WHY[t.status] ?? t.status}\nถือ ${held}\n${link}`;
 }
 
 export interface AlertSettings {
@@ -52,12 +51,13 @@ type Chat = { id: number; title?: string; username?: string; first_name?: string
 type Message = { chat: Chat; message_thread_id?: number; is_topic_message?: boolean };
 type Update = { message?: Message; channel_post?: Message; my_chat_member?: Message };
 
-/** Sends the rule's trades to one Telegram chat. Trading never waits for it or fails because of it. */
+/** Sends the rule's trades and the user's own orders to one Telegram chat. Trading never waits for it or fails because of it. */
 export class PaperAlerts {
   state: AlertState = "off";
   problem: string | null = null; // what Telegram said when it refused
   chats: FoundChat[] = [];
   private queue: Promise<void> = Promise.resolve();
+  private readonly told = new Set<string>();
 
   constructor(
     public settings: AlertSettings,
@@ -86,12 +86,22 @@ export class PaperAlerts {
   /** Sends one message to prove that the token, the chat and the topic all work. */
   test(): Promise<void> {
     if (this.state === "off" || this.state === "nochat") return this.check();
-    return this.add(() => this.send("✅ SolPulse เชื่อมต่อแล้ว จะแจ้งเตือนเมื่อบอทเทรดจำลองซื้อหรือขาย", 1));
+    return this.add(() =>
+      this.send("✅ SolPulse เชื่อมต่อแล้ว จะแจ้งเตือนเมื่อบอทหรือคุณซื้อขายในเทรดจำลอง", 1),
+    );
   }
 
   trade(t: Trade): Promise<void> {
     if (t.grp !== "RULE" || !this.settings.token || !this.settings.chatId) return this.queue;
     return this.add(() => this.send(alertText(t)));
+  }
+
+  /** Every open tab reports the same step, so only the first report is sent. */
+  order(step: OrderStep): Promise<void> {
+    const id = `${step.tradeId}/${step.kind}`;
+    if (this.told.has(id) || !this.settings.token || !this.settings.chatId) return this.queue;
+    this.told.add(id);
+    return this.add(() => this.send(orderText(step)));
   }
 
   private send(text: string, tries = TRIES): Promise<void> {

@@ -916,8 +916,11 @@ button:active:not(:disabled),
   scrollbar-color: transparent transparent;
 }
 
-.sheet-short {
-  max-height: 24rem;
+@media (min-width: 48rem) {
+  .sheet-fill {
+    min-height: 0;
+    max-height: none;
+  }
 }
 
 .sheet:hover,

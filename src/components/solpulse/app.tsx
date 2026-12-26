@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowUp } from "lucide-react";
 import { coinId, isChain, splitCoin } from "@/lib/solpulse/chains";
+import { reportOrders } from "@/lib/solpulse/order-alerts";
 import { shareWithTabs } from "@/lib/solpulse/tabs";
 import { useBench } from "@/lib/solpulse/store";
 import { loadDexFeed } from "@/lib/solpulse/feed";
@@ -49,6 +50,7 @@ function Bench() {
   useEffect(() => {
     void useBench.persist.rehydrate();
     const stopSharing = shareWithTabs();
+    const stopReporting = reportOrders();
     const timer = window.setInterval(() => useBench.getState().tick(), 1000);
     const pull = () => {
       void loadDexFeed()
@@ -59,6 +61,7 @@ function Bench() {
     const feed = window.setInterval(pull, 20_000);
     return () => {
       stopSharing();
+      stopReporting();
       window.clearInterval(timer);
       window.clearInterval(feed);
     };
@@ -117,9 +120,7 @@ function Bench() {
         ) : null}
         {tab === "office" ? <OfficeView /> : null}
         {tab === "shadow" ? (
-          <div className="px-4 py-6 md:px-8">
-            <PaperLog trades={trades} tokensByMint={tokensByMint} onOpen={openPair} />
-          </div>
+          <PaperLog trades={trades} tokensByMint={tokensByMint} onOpen={openPair} />
         ) : null}
       </main>
       <CopiedToast />
