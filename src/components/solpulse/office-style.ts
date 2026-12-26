@@ -71,7 +71,7 @@ export const officeCss = `
 .office .speaks .cat{animation:office-hop .5s ease-in-out infinite}
 .office .is-party .busy .cat{animation:office-jump .55s ease-in-out infinite}
 .room .led{animation:office-flicker 1.8s ease-in-out infinite}.room .lid{animation:office-flicker 2.4s ease-in-out infinite}
-.room .beam{opacity:.16}.room.is-night .beam{opacity:.26}.room .plinth{animation:office-flicker 1s ease-in-out infinite}
+.room .beam{opacity:.16}.room .plinth{animation:office-flicker 1s ease-in-out infinite}
 .room .clouds{animation:office-drift 26s ease-in-out infinite alternate}
 .room .leaves path{transform-box:fill-box}.room .toy{transform-box:fill-box;transform-origin:50% 0;animation:office-swing 2.2s ease-in-out infinite}
 .room .scale{transform-box:fill-box;transform-origin:50% 0;animation:office-swing 3.4s ease-in-out infinite}

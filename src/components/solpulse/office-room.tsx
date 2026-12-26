@@ -72,7 +72,7 @@ export function OfficeRoom({
   return (
     <section
       aria-label={copy.floor}
-      className={`room ${working ? "is-on" : ""} ${night ? "is-night" : ""} ${party ? "is-party" : ""}`}
+      className={`room ${working ? "is-on" : ""} ${party ? "is-party" : ""}`}
     >
       <div
         className="world"
@@ -204,22 +204,22 @@ export function OfficeRoom({
               className="dark"
               d={`M500 ${Y(-0.25, -0.25) - 158}L${X(10.15, -0.25)} ${Y(10.15, -0.25) - 158}V${Y(10.15, -0.25) + 18}L500 ${Y(10.15, 10.15) + 18}L${X(-0.25, 10.15)} ${Y(-0.25, 10.15) + 18}V${Y(-0.25, 10.15) - 158}z`}
               fill="#0a0f2e"
-              opacity={working ? 0.42 : 0.55}
+              opacity={working ? 0.12 : 0.55}
             />
           ) : null}
           {night && working ? (
             <g className="glows">
               <defs>
                 <radialGradient id="office-glow">
-                  <stop stopColor="#ffdc93" stopOpacity=".62" />
+                  <stop stopColor="#ffdc93" stopOpacity=".34" />
                   <stop offset="1" stopColor="#ffb75e" stopOpacity="0" />
                 </radialGradient>
                 <radialGradient id="office-screen-glow">
-                  <stop stopColor="#5f9bff" stopOpacity=".4" />
+                  <stop stopColor="#5f9bff" stopOpacity=".2" />
                   <stop offset="1" stopColor="#5f9bff" stopOpacity="0" />
                 </radialGradient>
               </defs>
-              <ellipse cx="500" cy="365" rx="215" ry="125" fill="url(#office-glow)" />
+              <ellipse cx="500" cy="365" rx="215" ry="125" fill="url(#office-glow)" opacity=".5" />
               <ellipse cx="625" cy="150" rx="150" ry="110" fill="url(#office-screen-glow)" />
               {staff.map(({ key, busy }) => {
                 const { a, b } = DESKS[key];
