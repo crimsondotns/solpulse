@@ -21,7 +21,6 @@ interface PairPageProps {
   token: LiveTokenSnapshot;
   event: TriggerEvent | null;
   notice: string | null;
-  onBack: () => void;
   onSnipe: () => void;
 }
 
@@ -30,7 +29,7 @@ interface PairPageProps {
  * full width down to the bottom edge.
  */
 export function PairPage(props: PairPageProps) {
-  const { token, event, notice, onBack } = props;
+  const { token, event, notice } = props;
   const { theme } = useTheme();
   const { t, tr, lang } = useI18n();
   const live = token.warmedUp && !token.unreliable;
@@ -59,16 +58,16 @@ export function PairPage(props: PairPageProps) {
 
   return (
     <div className="panel-in flex h-full min-h-0 flex-col">
-      <PairHeader token={token} order={<OrderButton {...props} />} onBack={onBack} />
+      <PairHeader token={token} order={<OrderButton {...props} />} />
 
       <div className="min-h-0 flex-1 overflow-y-auto [container-type:size]">
         {/* Exactly one screen: the chart takes the height that is left. */}
         <div className="flex h-[100cqh] min-h-96 flex-col">
-          <dl className="flex shrink-0 justify-between gap-6 overflow-x-auto px-4 py-2 md:px-8">
+          <dl className="flex shrink-0 justify-between gap-5 overflow-x-auto px-4 py-2 md:px-8">
             {stats.map(([label, value, tone]) => (
-              <div key={label} className="shrink-0 text-sm">
-                <dt className="text-mute">{label}</dt>
-                <dd className={`font-medium tabular-nums ${tone}`}>{value}</dd>
+              <div key={label} className="flex shrink-0 flex-row-reverse items-baseline gap-1.5 whitespace-nowrap">
+                <dt className="text-xs text-mute">{label}</dt>
+                <dd className={`text-lg font-medium tabular-nums ${tone}`}>{value}</dd>
               </div>
             ))}
           </dl>

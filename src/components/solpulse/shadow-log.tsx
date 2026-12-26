@@ -150,7 +150,9 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
         symbol: trade.symbol,
         pairUrl: trade.pairUrl,
         note: trade.source === "snipe" ? t.snipe : trade.source === "test" ? t.test : undefined,
-        amount: `${trade.sizeSol} ${chainOf(trade.mint).coin}`,
+        amount:
+          (trade.sizeUsd ? `$${trade.sizeUsd} · ` : "") +
+          formatCoin(trade.sizeSol, chainOf(trade.mint).coin),
         at: trade.openedAt,
         price: trade.entryPriceUsd,
         mcap: supply > 0 ? supply * trade.entryPriceUsd : null,

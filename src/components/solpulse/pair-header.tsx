@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowLeft, Copy } from "lucide-react";
+import { Copy } from "lucide-react";
 import type { LiveTokenSnapshot } from "@/lib/solpulse/types";
 import { deltaTone, formatPct, formatPrice, toneClass } from "@/lib/solpulse/format";
 import { useI18n } from "@/lib/solpulse/i18n";
@@ -10,11 +10,9 @@ import { OutboundLink, SocialGlyph, TokenAvatar, copyText } from "./primitives";
 export function PairHeader({
   token,
   order,
-  onBack,
 }: {
   token: LiveTokenSnapshot;
   order: ReactNode;
-  onBack: () => void;
 }) {
   const { t } = useI18n();
   const change = token.change24hPct;
@@ -22,17 +20,9 @@ export function PairHeader({
   // Many coins are named after their own symbol: once is enough.
   const name = token.name.trim().toLowerCase() === symbol.trim().toLowerCase() ? "" : token.name;
   return (
-    <header className="@container shrink-0 border-b border-line">
-      <div className="py-2.5 pr-4 pl-2 @4xl:py-3 @4xl:pr-8 @4xl:pl-6">
+    <header className="@container shrink-0">
+      <div className="px-4 py-2.5 @4xl:px-8 @4xl:py-3">
         <div className="flex min-w-0 items-center gap-2 @4xl:gap-4">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={t.back}
-            className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink"
-          >
-            <ArrowLeft className="size-5" strokeWidth={1.5} />
-          </button>
           <TokenAvatar symbol={token.symbol} mint={token.mint} size="size-10 @4xl:size-15" />
           <div className="min-w-0 flex-1 pl-1">
             <div className="flex min-w-0 flex-col @4xl:flex-row @4xl:items-baseline @4xl:gap-2.5">
@@ -58,10 +48,10 @@ export function PairHeader({
           <div className="shrink-0 text-right">
             <Price usd={token.priceUsd} />
             <p className="flex justify-end gap-1.5 text-sm">
-              <span className="text-mute">{t.h24}</span>
               <span className={`font-medium tabular-nums ${toneClass(deltaTone(change))}`}>
                 {formatPct(change)}
               </span>
+              <span className="text-mute">{t.h24}</span>
             </p>
           </div>
           <div className="hidden pl-2 @4xl:block">{order}</div>

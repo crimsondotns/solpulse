@@ -3,11 +3,14 @@ import {
   closeTradeById,
   combinedPnl,
   createBench,
-  inChainCoin,
+  inDollars,
   paperSnipe,
   realizedPnl,
 } from "../src/lib/solpulse/engine";
+import { deepestPrice } from "../src/lib/solpulse/dexscreener.server";
 import type { LiveTokenSnapshot } from "../src/lib/solpulse/types";
+
+const coinUsd = { SOL: 50, BNB: 400, ETH: 2000 };
 
 const token = (mint: string) =>
   ({
@@ -24,7 +27,7 @@ const token = (mint: string) =>
 
 function snipe(mint: string) {
   const { state, notice } = paperSnipe(
-    { ...createBench(), tokens: [token(mint)] },
+    { ...createBench(), coinUsd, tokens: [token(mint)] },
     mint,
     "0x1111111111",
   );
@@ -33,28 +36,44 @@ function snipe(mint: string) {
 }
 
 describe("manual paper orders", () => {
-  it("are paid in the coin of their chain", () => {
-    expect(snipe("So1MemeMint").trades[0].sizeSol).toBe(0.5);
-    expect(snipe("bsc:0xabc").trades[0].sizeSol).toBe(0.1);
-    expect(snipe("base:0xabc").trades[0].sizeSol).toBe(0.03);
+  it("cost $100, paid in the coin of their chain", () => {
+    expect(snipe("So1MemeMint").trades[0]).toMatchObject({ sizeUsd: 100, sizeSol: 2 });
+    expect(snipe("bsc:0xabc").trades[0].sizeSol).toBe(0.25);
+    for (const chain of ["base", "ethereum", "robinhood"])
+      expect(snipe(`${chain}:0xabc`).trades[0].sizeSol).toBe(0.05);
   });
 
-  it("saved in SOL on another chain keep their result in percent", () => {
+  it("wait for the price of that coin", () => {
+    const state = { ...createBench(), coinUsd: { SOL: 50 }, tokens: [token("bsc:0xabc")] };
+    const result = paperSnipe(state, "bsc:0xabc", "0x1111111111");
+    expect(result.state.trades).toHaveLength(0);
+    expect(result.notice).toContain("No BNB price");
+  });
+
+  it("from before become $100 and keep their result in percent", () => {
     const [opened] = snipe("bsc:0xabc").trades;
-    const old = { ...opened, sizeSol: 0.5 };
+    const old = { ...opened, sizeUsd: undefined, sizeSol: 0.1 };
     const state = { ...createBench(), tokens: [token("bsc:0xabc")], trades: [old] };
     const closed = closeTradeById(state, old.id).trades[0];
     for (const trade of [old, closed]) {
-      const now = inChainCoin(trade);
-      expect(now.sizeSol).toBe(0.1);
-      expect(combinedPnl(now, 1.2) / 0.1).toBeCloseTo(combinedPnl(trade, 1.2) / 0.5, 10);
-      expect(inChainCoin(now)).toEqual(now);
+      const now = inDollars(trade, coinUsd);
+      expect(now.sizeSol).toBe(0.25);
+      expect(combinedPnl(now, 1.2) / 0.25).toBeCloseTo(combinedPnl(trade, 1.2) / 0.1, 10);
+      // Once only: a later coin price does not change it again.
+      expect(inDollars(now, { BNB: 800 })).toBe(now);
     }
-    expect(realizedPnl(inChainCoin(closed))).toBeLessThan(0);
+    expect(realizedPnl(inDollars(closed, coinUsd))).toBeLessThan(0);
+    expect(inDollars(old, {})).toBe(old);
   });
+});
 
-  it("on Solana are left as they were", () => {
-    const [trade] = snipe("So1MemeMint").trades;
-    expect(inChainCoin(trade)).toBe(trade);
+it("a coin's price comes from its deepest pool, not from one it only pays for", () => {
+  const pool = (address: string, priceUsd: string, usd: number) => ({
+    baseToken: { address },
+    priceUsd,
+    liquidity: { usd },
   });
+  const pools = [pool("0xAB", "1", 10), pool("0xab", "400", 900), pool("0xmeme", "7", 9999)];
+  expect(deepestPrice(pools, "0xAb")).toBe(400);
+  expect(deepestPrice([], "0xab")).toBeNull();
 });

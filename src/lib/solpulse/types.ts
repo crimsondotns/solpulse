@@ -83,6 +83,7 @@ export interface ShadowTrade {
   mint: string;
   symbol: string;
   status: "OPEN" | "CLOSED";
+  sizeUsd?: number; // what it was worth when opened; missing on orders from before 2026-12-26
   sizeSol: number; // like every "Sol" amount of a trade: in the coin of its chain (chains.ts)
   remainingRatio: number;
   entryPriceUsd: number;

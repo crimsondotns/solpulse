@@ -1,19 +1,19 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { ClientProfile, ClientProfileInput, DexRow } from "./types";
+import type { DexFeed } from "./feed";
+import type { ClientProfile, ClientProfileInput } from "./types";
 import {
   advanceBench,
   applyDexFeed,
   closeTradeById,
   createBench,
-  inChainCoin,
   paperSnipe,
   type BenchData,
 } from "./engine";
 
 interface BenchActions {
   tick: () => void;
-  applyFeed: (rows: DexRow[]) => void;
+  applyFeed: (feed: DexFeed) => void;
   failFeed: (message: string) => void;
   togglePause: () => void;
   snipe: (mint: string, wallet: string) => string;
@@ -48,9 +48,9 @@ export const useBench = create<BenchStore>()(
         const next = advanceBench(current);
         set(next);
       },
-      applyFeed: (rows) => {
+      applyFeed: ({ rows, coinUsd }) => {
         if (rows.length === 0) return;
-        set(applyDexFeed(get(), rows));
+        set(applyDexFeed(get(), rows, coinUsd));
       },
       failFeed: (message) => {
         if (get().feedLive) return;
@@ -106,11 +106,9 @@ export const useBench = create<BenchStore>()(
         const state = saved as BenchStore;
         return {
           ...state,
-          trades: state.trades
-            ?.filter(
-              (trade) => trade.source === "snipe" || trade.source === "test" || trade.isSimulated,
-            )
-            .map(inChainCoin),
+          trades: state.trades?.filter(
+            (trade) => trade.source === "snipe" || trade.source === "test" || trade.isSimulated,
+          ),
           events: state.events?.filter(
             (event) =>
               event.reason.startsWith("Paper snipe") || event.reason.startsWith("Test signal"),

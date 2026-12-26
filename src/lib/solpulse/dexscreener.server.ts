@@ -1,4 +1,4 @@
-import { CHAIN_IDS, coinId, isChain, type ChainId } from "./chains";
+import { CHAIN_IDS, coinId, isChain, type ChainId, type Coin, type CoinPrices } from "./chains";
 import type { DexRow, TokenSocial } from "./types";
 
 /** The top 100 pairs of one chain: liquidity at least $100k, pool at least 72 hours old. */
@@ -221,4 +221,45 @@ export function fetchTrending(): Promise<DexRow[]> {
   cache = { at: Date.now(), rows };
   rows.catch(() => (cache = null));
   return rows;
+}
+
+const WRAPPED: Record<Coin, string> = {
+  SOL: "solana/So11111111111111111111111111111111111111112",
+  BNB: "bsc/0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+  ETH: "ethereum/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+};
+
+interface CoinPool {
+  baseToken: { address: string };
+  priceUsd?: string;
+  liquidity?: { usd?: number };
+}
+
+/** The price in the deepest pool that sells the coin itself; null when there is none. */
+export function deepestPrice(pools: CoinPool[], address: string): number | null {
+  const depth = (pool: CoinPool) => pool.liquidity?.usd ?? 0;
+  const [best] = pools
+    .filter((pool) => pool.baseToken.address.toLowerCase() === address.toLowerCase())
+    .sort((a, b) => depth(b) - depth(a));
+  const price = Number(best?.priceUsd);
+  return price > 0 ? price : null;
+}
+
+const coinUsd: CoinPrices = {};
+let coinsAt = 0;
+
+/** What one SOL, BNB and ETH cost. A coin that does not answer keeps its last price. */
+export async function fetchCoinPrices(): Promise<CoinPrices> {
+  if (Date.now() - coinsAt < CACHE_MS) return coinUsd;
+  coinsAt = Date.now();
+  await Promise.allSettled(
+    (Object.keys(WRAPPED) as Coin[]).map(async (coin) => {
+      const answer = await fetch(`https://api.dexscreener.com/tokens/v1/${WRAPPED[coin]}`, {
+        signal: AbortSignal.timeout(8000),
+      });
+      const price = deepestPrice(await answer.json(), WRAPPED[coin].split("/")[1]);
+      if (price) coinUsd[coin] = price;
+    }),
+  );
+  return coinUsd;
 }

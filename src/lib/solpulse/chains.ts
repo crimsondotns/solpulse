@@ -10,14 +10,16 @@ export interface Evm {
   usdDecimals: number;
 }
 
+export type Coin = "SOL" | "BNB" | "ETH";
+export type CoinPrices = Partial<Record<Coin, number>>; // in dollars
+
 export interface Chain {
   name: string;
   explorer: string;
   tokenUrl: string;
   accountUrl: string;
   coingecko: string; // CoinGecko's name for it
-  coin: "SOL" | "BNB" | "ETH"; // what an order there is paid in
-  paperSize: number; // a manual paper order, in that coin; Solana's can be set and starts here
+  coin: Coin; // what an order there is paid in
   evm?: Evm;
 }
 
@@ -32,7 +34,6 @@ export const CHAINS: Record<ChainId, Chain> = {
     accountUrl: "https://solscan.io/account/",
     coingecko: "solana",
     coin: "SOL",
-    paperSize: 0.5,
   },
   bsc: {
     name: "BNB Chain",
@@ -41,7 +42,6 @@ export const CHAINS: Record<ChainId, Chain> = {
     accountUrl: "https://bscscan.com/address/",
     coingecko: "binance-smart-chain",
     coin: "BNB",
-    paperSize: 0.1,
     evm: { chainId: 56, usd: "0x55d398326f99059fF775485246999027B3197955", usdDecimals: 18 },
   },
   base: {
@@ -51,7 +51,6 @@ export const CHAINS: Record<ChainId, Chain> = {
     accountUrl: "https://basescan.org/address/",
     coingecko: "base",
     coin: "ETH",
-    paperSize: 0.03,
     evm: { chainId: 8453, usd: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", usdDecimals: 6 },
   },
   ethereum: {
@@ -61,7 +60,6 @@ export const CHAINS: Record<ChainId, Chain> = {
     accountUrl: "https://etherscan.io/address/",
     coingecko: "ethereum",
     coin: "ETH",
-    paperSize: 0.03,
     evm: { chainId: 1, usd: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", usdDecimals: 6 },
   },
   robinhood: {
@@ -71,7 +69,6 @@ export const CHAINS: Record<ChainId, Chain> = {
     accountUrl: "https://robin.etherscan.io/address/",
     coingecko: "robinhood",
     coin: "ETH",
-    paperSize: 0.03,
     evm: { chainId: 4663, usd: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", usdDecimals: 6 },
   },
 };

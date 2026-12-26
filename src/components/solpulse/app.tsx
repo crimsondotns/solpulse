@@ -52,7 +52,7 @@ function Bench() {
     const timer = window.setInterval(() => useBench.getState().tick(), 1000);
     const pull = () => {
       void loadDexFeed()
-        .then((rows) => useBench.getState().applyFeed(rows))
+        .then((feed) => useBench.getState().applyFeed(feed))
         .catch(() => useBench.getState().failFeed("DEX Screener did not answer."));
     };
     pull();

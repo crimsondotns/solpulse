@@ -8,7 +8,7 @@ import type {
   TriggerEvent,
   DexRow,
 } from "./types";
-import { dexUrl, chainOf } from "./chains";
+import { dexUrl, chainOf, type CoinPrices } from "./chains";
 import { HORIZONS, LATENCY_PENALTY_BPS } from "./types";
 
 export interface TokenSpec {
@@ -190,6 +190,7 @@ export interface BenchData {
   trades: ShadowTrade[];
   events: TriggerEvent[];
   paused: boolean;
+  coinUsd: CoinPrices;
   feedLive: boolean;
   feedError: string | null;
   elapsedSec: number;
@@ -318,6 +319,7 @@ export function createBench(now = Date.now()): BenchData {
     trades: [],
     events: [],
     paused: false,
+    coinUsd: {},
     feedLive: false,
     feedError: null,
     elapsedSec: 0,
@@ -402,32 +404,27 @@ function rejectionReason(profile: ClientProfile, token: LiveTokenSnapshot, trade
   if (cooled) return `Cooldown ${profile.cooldownSec}s still running`;
 
   const day = startOfLocalDay(now);
+  // An order counts as the profile's size whatever coin paid for it: the limit is in SOL.
   const dayPnl = trades
     .filter((trade) => trade.profileId === profile.id && trade.closedAt !== null && trade.closedAt >= day)
-    .reduce((sum, trade) => sum + realizedPnl(trade) * worthInSol(trade.mint, profile), 0);
+    .reduce((sum, trade) => sum + (realizedPnl(trade) / trade.sizeSol) * profile.tradeSizeSol, 0);
   if (dayPnl <= -profile.dailyLossLimitSol) return "Daily loss limit reached";
   return null;
 }
 
-/** What an order on this coin's chain is paid with. */
-function orderSize(mint: string, profile: ClientProfile): number {
-  const { coin, paperSize } = chainOf(mint);
-  return coin === "SOL" ? profile.tradeSizeSol : paperSize;
-}
+/** Every manual paper order, on every chain: the same as the bot's. */
+const ORDER_USD = 100;
 
-/** The daily loss limit is in SOL; an order counts the same on every chain. */
-function worthInSol(mint: string, profile: ClientProfile): number {
-  return profile.tradeSizeSol / orderSize(mint, profile);
-}
-
-/** Orders on other chains used to be saved in SOL. The same trade, at the size of its own chain. */
-export function inChainCoin(trade: ShadowTrade): ShadowTrade {
-  const { coin, paperSize } = chainOf(trade.mint);
-  if (coin === "SOL" || !(trade.sizeSol > 0)) return trade;
-  const scale = paperSize / trade.sizeSol;
+/** Orders used to have a fixed number of coins. The same trade in percent, at today's coin price. */
+export function inDollars(trade: ShadowTrade, coinUsd: CoinPrices): ShadowTrade {
+  const price = coinUsd[chainOf(trade.mint).coin];
+  if (trade.sizeUsd || !price || !(trade.sizeSol > 0)) return trade;
+  const size = ORDER_USD / price;
+  const scale = size / trade.sizeSol;
   return {
     ...trade,
-    sizeSol: paperSize,
+    sizeUsd: ORDER_USD,
+    sizeSol: size,
     realizedSol: trade.realizedSol * scale,
     fills: trade.fills.map((fill) => ({ ...fill, solAmount: fill.solAmount * scale })),
   };
@@ -438,10 +435,10 @@ function openTrade(
   token: LiveTokenSnapshot,
   now: number,
   simulated: boolean,
+  size: number,
 ): ShadowTrade {
   const slip = modeledSlippage(token.liquidityUsd);
   const entry = token.priceUsd * (1 + slip / 100);
-  const size = orderSize(token.mint, profile);
   const fill: ShadowFill = {
     id: id("fill"),
     tradeId: "",
@@ -459,6 +456,7 @@ function openTrade(
     mint: token.mint,
     symbol: token.symbol,
     status: "OPEN",
+    sizeUsd: ORDER_USD,
     sizeSol: size,
     remainingRatio: 1,
     entryPriceUsd: entry,
@@ -628,19 +626,25 @@ function settleTrades(state: BenchData, tokens: LiveTokenSnapshot[], now: number
   });
 }
 
-export function applyDexFeed(state: BenchData, rows: DexRow[], now = Date.now()): BenchData {
+export function applyDexFeed(
+  state: BenchData,
+  rows: DexRow[],
+  coinUsd: CoinPrices,
+  now = Date.now(),
+): BenchData {
   const live = rows.map((row) => rowToSnapshot(row, now));
   const seen = new Set(live.map((token) => token.mint));
   const held = state.tokens.filter(
     (token) => !seen.has(token.mint) && state.trades.some((trade) => trade.mint === token.mint && trade.status === "OPEN"),
   );
   const tokens = [...live, ...held];
-  const trades = settleTrades(state, tokens, now);
+  const trades = settleTrades(state, tokens, now).map((trade) => inDollars(trade, coinUsd));
   return {
     ...state,
     tokens,
     histories: {},
     trades,
+    coinUsd,
     feedLive: true,
     feedError: null,
     lastTickTs: now,
@@ -700,7 +704,10 @@ export function paperSnipe(state: BenchData, mint: string, wallet: string, now =
   const blocked = rejectionReason(profile, token, state.trades, now);
   const belowMomentum = blocked?.startsWith("5m ") && blocked.includes("under");
   if (blocked && !belowMomentum) return { state, notice: `${token.symbol} not sniped. ${blocked}` };
-  const trade = openTrade(profile, token, now, true);
+  const { coin } = chainOf(mint);
+  const coinPrice = state.coinUsd[coin];
+  if (!coinPrice) return { state, notice: `No ${coin} price yet. Try again in a moment.` };
+  const trade = openTrade(profile, token, now, true, ORDER_USD / coinPrice);
   trade.source = "snipe";
   const tag = `${wallet.slice(0, 4)}…${wallet.slice(-4)}`;
   const event: TriggerEvent = {

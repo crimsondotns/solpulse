@@ -54,6 +54,7 @@ const PATTERNS: [RegExp, (...parts: string[]) => string][] = [
   [/^Signal rejected: (.+) · (.+)$/, (symbol, reason) => `สัญญาณถูกปฏิเสธ: ${symbol} · ${toThai(reason)}`],
   [/^Signal rejected: (.+)$/, (reason) => `สัญญาณถูกปฏิเสธ: ${toThai(reason)}`],
   [/^(.+) not sniped\. (.+)$/, (symbol, reason) => `ไม่ได้สไนป์ ${symbol}: ${toThai(reason)}`],
+  [/^No (\S+) price yet\. Try again in a moment\.$/, (coin) => `ยังไม่มีราคา ${coin} ลองใหม่อีกสักครู่`],
   [/^Sent (\S+…)$/, (signature) => `ส่งแล้ว ${signature}`],
   [/^(.+) cannot send a swap from this browser\.$/, (wallet) => `${wallet} ส่งสวอปจากเบราว์เซอร์นี้ไม่ได้`],
   [/^(.+) did not return a signature\.$/, (wallet) => `${wallet} ไม่ได้ส่งลายเซ็นกลับมา`],

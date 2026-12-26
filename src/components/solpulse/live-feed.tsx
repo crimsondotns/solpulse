@@ -153,7 +153,6 @@ export function LiveFeed(props: LiveFeedProps) {
         token={opened}
         event={events.find((item) => item.mint === opened.mint) ?? null}
         notice={notice}
-        onBack={onBack}
         onSnipe={() => onSnipe(opened.mint)}
       />
     );
