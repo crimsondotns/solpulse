@@ -1,11 +1,13 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ChevronsUpDown, CircleArrowOutUpRight, Copy, LogOut, RefreshCw } from "lucide-react";
+import { Check, ChevronsUpDown, CircleArrowOutUpRight, Copy, LogOut, RefreshCw } from "lucide-react";
 import { CHAIN_IDS, CHAINS } from "@/lib/solpulse/chains";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { addressesOf, shortAddress, useWallet } from "@/lib/solpulse/wallet";
 import { ChainIcon, copyText } from "./primitives";
 import { WalletMark } from "./wallet-logos";
+
+const DONE_MS = 700; // time to see the check mark before the menu closes
 
 /** A connected account: the wallet and its chains, with the addresses and actions one click away. */
 export function WalletMenu({
@@ -20,6 +22,9 @@ export function WalletMenu({
   const openPicker = useWallet((state) => state.openPicker);
   const trigger = useRef<HTMLButtonElement>(null);
   const pending = useRef<(() => void) | null>(null);
+  const closing = useRef(0);
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   if (!connection) return null;
   const { wallet, solana, evm } = connection;
   const addresses = addressesOf(connection);
@@ -31,8 +36,21 @@ export function WalletMenu({
     pending.current = action;
   };
 
+  const change = (next: boolean) => {
+    window.clearTimeout(closing.current);
+    setOpen(next);
+    if (next) setCopied(null);
+  };
+  const copy = (event: Event, address: string) => {
+    event.preventDefault(); // keeps the menu open for the check mark
+    void copyText(address);
+    setCopied(address);
+    window.clearTimeout(closing.current);
+    closing.current = window.setTimeout(() => setOpen(false), DONE_MS);
+  };
+
   return (
-    <Menu.Root modal={false}>
+    <Menu.Root modal={false} open={open} onOpenChange={change}>
       <Menu.Trigger
         ref={trigger}
         className={`wallet-account ${collapsed ? "is-small" : ""}`}
@@ -73,12 +91,19 @@ export function WalletMenu({
           }}
         >
           {addresses.map((address) => (
-            <Menu.Item key={address} onSelect={() => void copyText(address)}>
-              <Copy className="size-4" strokeWidth={1.5} aria-hidden="true" />
+            <Menu.Item key={address} onSelect={(event) => copy(event, address)}>
+              {copied === address ? (
+                <Check className="size-4" strokeWidth={2.5} aria-hidden="true" />
+              ) : (
+                <Copy className="size-4" strokeWidth={1.5} aria-hidden="true" />
+              )}
               {t.walletCopy}
               <span className="wallet-menu-hint">{shortAddress(address)}</span>
             </Menu.Item>
           ))}
+          <span className="sr-only" role="status">
+            {copied ? t.copied : ""}
+          </span>
           {addresses.map((address) => (
             <Menu.Item key={address} asChild>
               <a
