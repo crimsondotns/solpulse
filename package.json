@@ -7,6 +7,7 @@
     "nf3": "0.3.17"
   },
   "scripts": {
+    "all": "node scripts/all.mjs",
     "dev": "node scripts/with-app-env.mjs vite dev --host 0.0.0.0 --port 8080",
     "start": "tsx src/index.ts",
     "dev:bot": "tsx watch src/index.ts",

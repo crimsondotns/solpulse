@@ -26,7 +26,7 @@ const EMPTY = { token: "", chat: "" };
 function Telegram() {
   const { t } = useI18n();
   const text = t.telegram;
-  const [view, setView] = useState<AlertView | "offline" | null>(null);
+  const [view, setView] = useState<AlertView | "offline" | "elsewhere" | null>(null);
   const [form, setForm] = useState(EMPTY);
   const [wrong, setWrong] = useState<AlertField | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +39,8 @@ function Telegram() {
     setWrong(null);
     try {
       const res = await fetch("/api/paper5m/telegram", init);
+      // The app hides these settings from every machine but its own.
+      if (res.status === 403) return setView("elsewhere");
       const body = (await res.json()) as AlertView & { field?: AlertField };
       if (body.field) return setWrong(body.field);
       // A deployed build has no bot behind this path.
@@ -65,7 +67,7 @@ function Telegram() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open]);
 
-  const live = view && view !== "offline" ? view : null;
+  const live = typeof view === "string" ? null : view;
   const send = () =>
     void ask({
       method: "POST",
@@ -77,7 +79,7 @@ function Telegram() {
     if (live?.hasToken && form.token.trim()) setAsked("replace");
     else send();
   };
-  const state = live?.state ?? (view === "offline" ? "offline" : "idle");
+  const state = live?.state ?? (typeof view === "string" ? view : "idle");
   const status = {
     ok: t.statusConnected,
     failed: t.statusDown,
@@ -86,6 +88,7 @@ function Telegram() {
     off: t.statusNotConnected,
     nochat: t.statusNotConnected,
     offline: t.statusNotConnected,
+    elsewhere: t.statusElsewhere,
   }[state];
   const problem = live?.problem ? ` (${live.problem})` : "";
   const message = wrong
@@ -98,7 +101,9 @@ function Telegram() {
           : text.nobody
         : state === "offline"
           ? text.offline
-          : null;
+          : state === "elsewhere"
+            ? text.elsewhere
+            : null;
   const changed = form.token.trim() !== "" || form.chat.trim() !== (live?.chat ?? "");
   const tone = state === "ok" ? "text-up" : state === "failed" ? "text-warn" : "text-mute";
 

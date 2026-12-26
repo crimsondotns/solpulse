@@ -137,6 +137,7 @@ function PickerDialog() {
                   : t.chooseWallet}
             </h2>
             {failed && <p>{fill(t.walletRetry, { wallet: failed })}</p>}
+            {!found.length && !window.isSecureContext && <p>{t.walletAddress}</p>}
           </div>
           <button type="button" aria-label={t.cancel} onClick={close}>
             <X className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />

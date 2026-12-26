@@ -178,6 +178,7 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
       setNotifyNote(t.notifyOff);
       return;
     }
+    if (!window.isSecureContext) return setNotifyNote(t.notifyAddress);
     if (typeof Notification === "undefined") {
       setNotifyNote(t.notifyMissing);
       return;
@@ -269,6 +270,7 @@ function canNotify() {
 }
 
 function notifyStatus(t: ReturnType<typeof useI18n>["t"]) {
+  if (!window.isSecureContext) return t.notifyAddress;
   if (typeof Notification === "undefined") return t.notifyMissing;
   if (Notification.permission === "denied") return t.notifyBlocked;
   if (window.localStorage.getItem("solpulse-notify") === "on" && Notification.permission === "granted") return t.notifyOn;

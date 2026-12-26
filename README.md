@@ -8,6 +8,7 @@ Zero-cost ($0/month) Solana Established Token Momentum Sniper in **Shadow Mode**
 cp -n .env.example .env   # keeps an existing .env
 pnpm install
 pnpm test:bot
+pnpm all                  # web app, data recorder and 5-minute paper trader together; Ctrl+C stops them
 pnpm start                # paper-trading bot + API on http://localhost:3456
 pnpm dev                  # web app on http://localhost:8080 (separate terminal)
 ```
