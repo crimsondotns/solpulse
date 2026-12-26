@@ -28,10 +28,6 @@ const EXACT: Record<string, string> = {
   "A snipe needs one enabled rule for size and exits.": "ต้องเปิดใช้กฎอย่างน้อยหนึ่งข้อ เพื่อกำหนดขนาดและจุดออก",
 
   "DEX Screener did not answer.": "DEX Screener ไม่ตอบกลับ",
-  "DEX Screener · trending 5m and 6h on five chains · liquidity at least $100k · pair age at least 72 hours.":
-    "DEX Screener · มาแรงใน 5 นาทีและ 6 ชม. ทั้ง 5 เชน · สภาพคล่องอย่างน้อย $100k · คู่เหรียญอายุอย่างน้อย 72 ชม.",
-  "Waiting for DEX Screener. Showing the local replay until it answers.":
-    "กำลังรอ DEX Screener ระหว่างนี้แสดงข้อมูลจำลองในเครื่อง",
 
   "Connect a Solana wallet first.": "เชื่อมวอลเล็ต Solana ก่อน",
   "Swap failed.": "สวอปไม่สำเร็จ",

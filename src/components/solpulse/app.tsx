@@ -29,7 +29,6 @@ function Bench() {
   const { t, tr } = useI18n();
   const [tab, setTab] = useState<NavTab>("live");
   const [notice, setNotice] = useState<string | null>(null);
-  const [simulating, setSimulating] = useState(false);
 
   const tokens = useBench((state) => state.tokens);
   const trades = useBench((state) => state.trades);
@@ -89,17 +88,11 @@ function Bench() {
           <LiveFeed
             tokens={tokens}
             events={events}
-            simulating={simulating}
-            simNotice={notice}
+            notice={notice}
             onSnipe={(mint) => {
               const wallet = useWallet.getState().current;
               if (!wallet) return;
               setNotice(useBench.getState().snipe(mint, addressFor(wallet, mint)));
-            }}
-            onSimulate={() => {
-              setSimulating(true);
-              setNotice(useBench.getState().simulate());
-              window.setTimeout(() => setSimulating(false), 280);
             }}
           />
         ) : null}

@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Search, X, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
 import type { LiveTokenSnapshot, TriggerEvent } from "@/lib/solpulse/types";
-import { deltaTone, formatAge, formatCount, formatPct, formatPrice, formatTime, formatUsd, toneClass } from "@/lib/solpulse/format";
+import { deltaTone, formatAge, formatCount, formatPct, formatPrice, formatUsd, toneClass } from "@/lib/solpulse/format";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
 import { CHAIN_IDS, CHAINS, splitCoin, type ChainId } from "@/lib/solpulse/chains";
@@ -22,9 +22,7 @@ type SortKey =
 interface LiveFeedProps {
   tokens: LiveTokenSnapshot[];
   events: TriggerEvent[];
-  simulating: boolean;
-  onSimulate: () => void;
-  simNotice: string | null;
+  notice: string | null;
   onSnipe: (mint: string) => void;
 }
 
@@ -33,15 +31,11 @@ export function LiveFeed(props: LiveFeedProps) {
   const {
     tokens,
     events,
-      simulating,
-    onSimulate,
-    simNotice,
+    notice,
     onSnipe,
   } = props;
 
   const [query, setQuery] = useState("");
-  const [panel, setPanel] = useState<"tape" | "decisions">("tape");
-  const [readFilter, setReadFilter] = useState<"all" | "unread" | "read">("all");
   const [focused, setFocused] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("liquidityUsd");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
@@ -115,25 +109,16 @@ export function LiveFeed(props: LiveFeedProps) {
   };
 
   const SortIcon = sortDir === "desc" ? ArrowDown : ArrowUp;
-  const readEventIds = useBench((state) => state.readEventIds);
   const feedLive = useBench((state) => state.feedLive);
   const feedError = useBench((state) => state.feedError);
-  const markEventRead = useBench((state) => state.markEventRead);
-  const markEventUnread = useBench((state) => state.markEventUnread);
-  const markAllEventsRead = useBench((state) => state.markAllEventsRead);
-  const readSet = useMemo(() => new Set(readEventIds), [readEventIds]);
-  const unread = events.filter((event) => !readSet.has(event.id));
-  const newest = unread[0] ?? null;
-  const shownDecisions =
-    readFilter === "unread" ? unread : readFilter === "read" ? events.filter((event) => readSet.has(event.id)) : events;
   const opened = picked ? (tokens.find((token) => token.mint === picked) ?? null) : null;
 
-  if (panel === "tape" && opened)
+  if (opened)
     return (
       <PairPage
         token={opened}
         event={events.find((item) => item.mint === opened.mint) ?? null}
-        notice={simNotice}
+        notice={notice}
         onBack={() => setPicked(null)}
         onSnipe={() => onSnipe(opened.mint)}
       />
@@ -141,76 +126,10 @@ export function LiveFeed(props: LiveFeedProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <h1 className="sr-only">{t.pairs}</h1>
       <div className="sticky top-0 z-20 bg-canvas px-4 py-4 md:px-8">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div role="tablist" aria-label={t.pairsSections} className="flex items-baseline gap-6">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={panel === "tape"}
-              onClick={() => {
-                setPanel("tape");
-                setPicked(null);
-              }}
-              className={`text-2xl ${panel === "tape" ? "font-medium text-ink" : "text-mute"}`}
-            >
-              {t.pairs}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={panel === "decisions"}
-              onClick={() => setPanel("decisions")}
-              className={`inline-flex items-baseline gap-2 text-2xl ${panel === "decisions" ? "font-medium text-ink" : "text-mute"}`}
-            >
-              {t.decisions}
-              {unread.length > 0 ? <span className="text-sm font-normal">{unread.length}</span> : null}
-            </button>
-          </div>
-          {panel === "tape" ? (
-            <div className="flex w-full items-center gap-2 lg:w-auto">
-              <div className="composer flex h-9 min-w-0 flex-1 items-center gap-2 px-4 lg:w-72 lg:flex-none">
-                <Search className="size-4 shrink-0 text-mute" strokeWidth={1.5} />
-                <input
-                  ref={searchRef}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
-                  placeholder={t.searchPlaceholder}
-                  className="h-full min-w-0 flex-1 bg-transparent text-base leading-6 outline-none placeholder:text-mute"
-                />
-                {query ? (
-                  <button type="button" aria-label={t.clearSearch} onClick={() => setQuery("")} className="text-mute">
-                    <X className="size-4" strokeWidth={1.5} />
-                  </button>
-                ) : !focused ? (
-                  <kbd className="num hidden text-xs text-mute sm:inline">/</kbd>
-                ) : null}
-              </div>
-              <button type="button" onClick={onSimulate} disabled={simulating} className="btn-line shrink-0">
-                <Zap className="size-4" strokeWidth={1.5} />
-                {simulating ? t.testing : t.testSignal}
-              </button>
-            </div>
-          ) : (
-            <div role="group" aria-label={t.readState} className="flex gap-2">
-              {(
-                [
-                  ["all", t.all],
-                  ["unread", t.unread],
-                  ["read", t.read],
-                ] as const
-              ).map(([id, label]) => (
-                <button key={id} type="button" aria-pressed={readFilter === id} onClick={() => setReadFilter(id)} className="chip">
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        {panel === "tape" ? (
-          <div role="group" aria-label={t.chain} className="mt-4 flex gap-2 overflow-x-auto">
+        <div className="flex flex-col gap-4 min-[90rem]:flex-row min-[90rem]:items-center min-[90rem]:justify-between">
+          <div role="group" aria-label={t.chain} className="flex min-w-0 gap-2 overflow-x-auto">
             <button type="button" aria-pressed={!chain} onClick={() => setChain(null)} className="chip shrink-0">
               {t.allChains}
             </button>
@@ -227,23 +146,33 @@ export function LiveFeed(props: LiveFeedProps) {
               </button>
             ))}
           </div>
-        ) : null}
+          <div className="composer flex h-9 items-center gap-2 px-4 min-[90rem]:w-72 min-[90rem]:shrink-0">
+            <Search className="size-4 shrink-0 text-mute" strokeWidth={1.5} />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              placeholder={t.searchPlaceholder}
+              className="h-full min-w-0 flex-1 bg-transparent text-base leading-6 outline-none placeholder:text-mute"
+            />
+            {query ? (
+              <button type="button" aria-label={t.clearSearch} onClick={() => setQuery("")} className="text-mute">
+                <X className="size-4" strokeWidth={1.5} />
+              </button>
+            ) : !focused ? (
+              <kbd className="num hidden text-xs text-mute sm:inline">/</kbd>
+            ) : null}
+          </div>
+        </div>
       </div>
 
-      <div key={panel} className={`panel-in flex min-h-0 flex-1 flex-col gap-6 px-4 py-6 md:px-8 ${panel === "tape" ? "overflow-hidden" : "overflow-y-auto"}`}>
-        {panel === "decisions" ? (
-          <p className="max-w-prose text-pretty text-base leading-6 text-mute">
-            {unread.length > 0
-              ? fill(t.unreadIntro, { count: unread.length })
-              : events.length === 0
-                ? t.noDecisions
-                : t.allRead}
-          </p>
-        ) : simNotice ? (
-          <p className="text-base">{tr(simNotice)}</p>
+      <div className="panel-in flex min-h-0 flex-1 flex-col gap-6 overflow-hidden px-4 py-6 md:px-8">
+        {notice ? (
+          <p className="text-base">{tr(notice)}</p>
         ) : null}
 
-      {panel === "tape" ? (
           <Sheet tape>
             {!feedLive && !feedError ? (
               <TapeSkeleton />
@@ -293,59 +222,6 @@ export function LiveFeed(props: LiveFeedProps) {
             </div>
             )}
           </Sheet>
-      ) : (
-        <div className="space-y-5">
-          {newest ? (
-            <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-base">
-                <span className="font-medium">{fill(t.unreadCount, { count: unread.length })}</span> {newest.symbol}{" "}
-                {newest.decision === "TRIGGERED" ? t.enteredOnPaper : t.wasRejected}
-              </p>
-              <button type="button" onClick={() => markAllEventsRead()} className="btn-line shrink-0">
-                {t.markAllRead}
-              </button>
-            </div>
-          ) : null}
-          {shownDecisions.length === 0 ? (
-            <p className="text-base leading-6 text-mute">
-              {events.length === 0 ? t.nothingYet : readFilter === "unread" ? t.nothingUnread : t.nothingInFilter}
-            </p>
-          ) : (
-            <ol>
-              {shownDecisions.map((event) => {
-                const read = readSet.has(event.id);
-                return (
-                  <li key={event.id} className="flex items-start gap-3 border-b border-line py-4">
-                    <span className={`mt-2 size-1.5 shrink-0 rounded-full ${read ? "bg-transparent" : "bg-ink"}`} aria-hidden="true" />
-                    <TokenAvatar symbol={event.symbol} mint={event.mint} />
-                    <button type="button" onClick={() => markEventRead(event.id)} className="min-w-0 flex-1 text-left">
-                      <p className={`flex min-w-0 items-baseline gap-1 text-base ${read ? "text-mute" : ""}`}>
-                        <span className="truncate font-medium" data-tip={event.symbol}>{event.symbol}</span>
-                        <span className={`shrink-0 ${event.decision === "TRIGGERED" ? "text-up" : "text-down"}`}>
-                          {event.decision === "TRIGGERED" ? t.enteredOnPaper : t.wasRejected}
-                        </span>
-                      </p>
-                      <p className="mt-1 truncate text-sm leading-5 text-mute" data-tip={`${tr(event.profileName)} · ${tr(event.reason)}`}>
-                        {tr(event.profileName)} · {tr(event.reason)}
-                      </p>
-                      <p className="num mt-2 text-xs text-mute">
-                        {formatPct(event.change1mPct)} {fill(t.eventAt, { time: formatTime(event.ts) })}
-                      </p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => (read ? markEventUnread(event.id) : markEventRead(event.id))}
-                      className="shrink-0 text-sm text-mute hover:text-ink"
-                    >
-                      {read ? t.setUnread : t.setRead}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </div>
-      )}
       </div>
     </div>
   );

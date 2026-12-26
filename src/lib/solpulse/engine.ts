@@ -667,57 +667,6 @@ export function advanceBench(state: BenchData, now = Date.now()): BenchData {
   return { ...state, tokens, histories, trades, elapsedSec: elapsed, lastTickTs: now };
 }
 
-export function testSignal(state: BenchData, now = Date.now()): { state: BenchData; notice: string } {
-  const enabled = state.profiles.filter((profile) => profile.enabled);
-  if (enabled.length === 0) {
-    return { state, notice: "Signal rejected: no strategy is enabled." };
-  }
-  const ranked = [...state.tokens]
-    .filter((token) => token.warmedUp && token.change1mPct !== null)
-    .sort((a, b) => (b.change1mPct ?? -999) - (a.change1mPct ?? -999));
-
-  let lastReason = "No warmed pair to test.";
-  for (const profile of enabled) {
-    for (const token of ranked) {
-      const reason = rejectionReason(
-        { ...profile, minChange1mPct: -999 },
-        { ...token, change1mPct: Math.max(token.change1mPct ?? 0, profile.minChange1mPct) },
-        state.trades,
-        now,
-      );
-      if (reason && !reason.startsWith("5m ")) {
-        lastReason = `${token.symbol} · ${reason}`;
-        continue;
-      }
-      const forced = {
-        ...token,
-        change1mPct: Math.max(token.change1mPct ?? 0, profile.minChange1mPct),
-      };
-      const trade = openTrade(profile, forced, now, true);
-      trade.source = "test";
-      const event: TriggerEvent = {
-        id: id("ev"),
-        profileId: profile.id,
-        profileName: profile.name,
-        mint: token.mint,
-        symbol: token.symbol,
-        change1mPct: forced.change1mPct ?? 0,
-        priceUsd: token.priceUsd,
-        liquidityUsd: token.liquidityUsd,
-        poolAgeDays: token.poolAgeDays,
-        decision: "TRIGGERED",
-        reason: "Test signal · paper entry only",
-        ts: now,
-      };
-      return {
-        state: { ...state, trades: [trade, ...state.trades], events: pushEvent(state.events, event), lastTickTs: now },
-        notice: `Simulated shadow entry on ${token.symbol}. Logged in Shadow Log.`,
-      };
-    }
-  }
-  return { state, notice: `Signal rejected: ${lastReason}` };
-}
-
 export function paperSnipe(state: BenchData, mint: string, wallet: string, now = Date.now()): { state: BenchData; notice: string } {
   const token = state.tokens.find((item) => item.mint === mint);
   if (!token) return { state, notice: "That pair is not in the list." };

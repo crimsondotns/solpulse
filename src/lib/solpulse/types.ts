@@ -1,14 +1,3 @@
-export interface FeedHealth {
-  source: string;
-  status: "healthy" | "degraded" | "down";
-  lastTickTs: number | null;
-  ticksPerMin: number;
-  duplicateCount: number;
-  errorCount: number;
-  rateLimitedUntil: number | null;
-  message?: string;
-}
-
 export interface LiveTokenSnapshot {
   mint: string;
   symbol: string;

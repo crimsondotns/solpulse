@@ -153,6 +153,7 @@ export default defineConfig(({ command, isPreview }) => ({
     // The 5m bot page reads `pnpm paper` through the app, so no second web page.
     proxy: {
       "^/api/paper5m$": { target: `http://127.0.0.1:${process.env.PAPER_PORT || 8790}`, rewrite: () => "/data" },
+      "^/api/paper5m/telegram$": { target: `http://127.0.0.1:${process.env.PAPER_PORT || 8790}`, rewrite: () => "/telegram" },
     },
   },
   preview: {

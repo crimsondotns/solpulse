@@ -281,6 +281,24 @@ describe("5m paper trader", () => {
     expect(store.trades()[0].markPct).toBeCloseTo(19.9);
   });
 
+  it("tells about each trade once when it opens and once when it closes", async () => {
+    let value = 99_000_000n;
+    const told: string[] = [];
+    const trader = new PaperTrader(
+      quoter((mint) => (mint === "b" ? 90_000_000n : value)), // b costs too much to trade
+      new PaperStore(":memory:"),
+      () => {},
+      () => 310,
+      undefined,
+      (t) => told.push(`${t.mint} ${t.status} ${t.markPct.toFixed(1)}`),
+    );
+    await trader.enter([signal("a"), signal("b")], 300);
+    value = 60_000_000n;
+    await trader.judge(600, ended(50));
+    await trader.judge(900, ended(50));
+    expect(told).toEqual(["a open -1.1", "a stop -40.1"]);
+  });
+
   it("stops at 30% down and sells after 3 days", async () => {
     let value = 99_000_000n;
     const { store, trader, at } = setup(() => value);

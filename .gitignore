@@ -16,3 +16,4 @@ screenshots
 data/*.db
 data/*.db-*
 data/coingecko.json
+data/telegram.json

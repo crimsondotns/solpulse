@@ -1,13 +1,12 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { ClientProfile, ClientProfileInput, DexRow, FeedHealth } from "./types";
+import type { ClientProfile, ClientProfileInput, DexRow } from "./types";
 import {
   advanceBench,
   applyDexFeed,
   closeTradeById,
   createBench,
   paperSnipe,
-  testSignal,
   type BenchData,
 } from "./engine";
 
@@ -16,19 +15,15 @@ interface BenchActions {
   applyFeed: (rows: DexRow[]) => void;
   failFeed: (message: string) => void;
   togglePause: () => void;
-  simulate: () => string;
   snipe: (mint: string, wallet: string) => string;
   setLiveSwap: (on: boolean) => void;
   closeTrade: (id: string) => void;
   saveProfile: (input: ClientProfileInput, existingId?: string) => void;
   toggleProfile: (id: string) => void;
   deleteProfile: (id: string) => void;
-  markEventRead: (id: string) => void;
-  markEventUnread: (id: string) => void;
-  markAllEventsRead: () => void;
 }
 
-export type BenchStore = BenchData & BenchActions & { readEventIds: string[]; liveSwap: boolean };
+export type BenchStore = BenchData & BenchActions & { liveSwap: boolean };
 
 function fresh(): BenchData {
   return createBench();
@@ -38,7 +33,6 @@ export const useBench = create<BenchStore>()(
   persist(
     (set, get) => ({
       ...fresh(),
-      readEventIds: [] as string[],
       liveSwap: false,
       tick: () => {
         const current = get();
@@ -55,11 +49,6 @@ export const useBench = create<BenchStore>()(
         set({ feedError: message });
       },
       togglePause: () => set({ paused: !get().paused }),
-      simulate: () => {
-        const result = testSignal(get());
-        set(result.state);
-        return result.notice;
-      },
       snipe: (mint, wallet) => {
         const result = paperSnipe(get(), mint, wallet);
         set(result.state);
@@ -96,14 +85,6 @@ export const useBench = create<BenchStore>()(
         }),
       deleteProfile: (id) =>
         set({ profiles: get().profiles.filter((profile) => profile.id !== id) }),
-      markEventRead: (id) => {
-        const ids = get().readEventIds;
-        if (ids.includes(id)) return;
-        set({ readEventIds: [id, ...ids].slice(0, 80) });
-      },
-      markEventUnread: (id) =>
-        set({ readEventIds: get().readEventIds.filter((item) => item !== id) }),
-      markAllEventsRead: () => set({ readEventIds: get().events.map((event) => event.id) }),
     }),
     {
       name: "solpulse-bench-v1",
@@ -135,7 +116,6 @@ export const useBench = create<BenchStore>()(
         profiles: state.profiles,
         trades: state.trades,
         events: state.events,
-        readEventIds: state.readEventIds,
         liveSwap: state.liveSwap,
         paused: state.paused,
         elapsedSec: state.elapsedSec,
@@ -144,32 +124,3 @@ export const useBench = create<BenchStore>()(
     },
   ),
 );
-
-export function feedHealth(
-  state: Pick<BenchData, "paused" | "lastTickTs" | "feedLive" | "feedError">,
-): FeedHealth {
-  if (state.feedLive) {
-    return {
-      source: "dexscreener",
-      status: state.paused ? "degraded" : "healthy",
-      lastTickTs: state.lastTickTs,
-      ticksPerMin: 3,
-      duplicateCount: 0,
-      errorCount: 0,
-      rateLimitedUntil: null,
-      message:
-        "DEX Screener · trending 5m and 6h on five chains · liquidity at least $100k · pair age at least 72 hours.",
-    };
-  }
-  return {
-    source: "local-replay",
-    status: state.feedError ? "down" : state.paused ? "degraded" : "healthy",
-    lastTickTs: state.lastTickTs,
-    ticksPerMin: state.paused ? 0 : 60,
-    duplicateCount: 0,
-    errorCount: state.feedError ? 1 : 0,
-    rateLimitedUntil: null,
-    message:
-      state.feedError ?? "Waiting for DEX Screener. Showing the local replay until it answers.",
-  };
-}

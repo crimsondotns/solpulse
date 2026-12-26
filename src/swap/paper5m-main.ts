@@ -1,10 +1,13 @@
 // pnpm paper: trades the 5-minute rule on paper. `pnpm flow` says which coins to follow and how deep
-// their pools are, DEX Screener gives the bars. The app's pages draw it: this only answers /data.
+// their pools are, DEX Screener gives the bars. The app's pages draw it: this only answers /data and
+// /telegram, the settings of the alerts.
 import { createServer } from "node:http";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import Database from "better-sqlite3";
 import { loadConfig } from "../config.js";
+import { answerSettings, loadSettings } from "../notify/alert-settings.js";
+import { PaperAlerts } from "../notify/paper-alerts.js";
 import { sleep } from "../sources/http.js";
 import { SolanaRpcClient } from "../sources/solana-rpc.js";
 import { BarFeed } from "./bars.js";
@@ -53,7 +56,22 @@ const market = new LiveMarket(
   config.jupiterQuoteUrl,
   config.jupiterApiKey,
 );
-const trader = new PaperTrader(new LiveQuoter(market), store);
+const alertFile = at("./data/telegram.json");
+const alerts = new PaperAlerts(
+  loadSettings(alertFile) ?? {
+    token: config.telegramBotToken,
+    chatId: config.telegramChatId,
+    topicId: "",
+  },
+);
+const trader = new PaperTrader(
+  new LiveQuoter(market),
+  store,
+  undefined,
+  undefined,
+  undefined,
+  (t) => void alerts.trade(t),
+);
 const feed = new BarFeed();
 const seconds = () => Math.floor(Date.now() / 1000);
 
@@ -217,6 +235,12 @@ let charts: Chart[] = [];
 // Listening first also keeps a second copy from starting.
 await new Promise<void>((resolve) => {
   createServer((req, res) => {
+    if (req.url === "/telegram")
+      return void answerSettings(req, res, alerts, alertFile).catch((err: Error) => {
+        console.error(`[telegram] settings not saved: ${err.message}`);
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
     if (req.url !== "/data") return void res.writeHead(404).end();
     const trades = store.trades();
     const buyable = readings.filter((r) => r.pool);
@@ -243,6 +267,7 @@ await new Promise<void>((resolve) => {
     .listen(PORT, "127.0.0.1", () => resolve());
 });
 console.log("[paper] PAPER mode, no wallet · see the app's Bot office and Paper log");
+void alerts.check();
 
 for (;;) {
   try {

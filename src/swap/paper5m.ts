@@ -111,13 +111,14 @@ export class PaperStore {
     ).n;
   }
 
-  add(t: Omit<Trade, "id" | "strikes" | "judgedBar" | "missedBars" | "closedAt">): void {
-    this.db
+  add(t: Omit<Trade, "id" | "strikes" | "judgedBar" | "missedBars" | "closedAt">): Trade {
+    const { lastInsertRowid } = this.db
       .prepare(
         `INSERT INTO trades (grp, mint, symbol, source, barT, loggedAt, price, ageDays, tokensRaw, roundTripPct, feeUsd, unsure, book, markPct, status, judgedBar)
          VALUES (@grp, @mint, @symbol, @source, @barT, @loggedAt, @price, @ageDays, @tokensRaw, @roundTripPct, @feeUsd, @unsure, @book, @markPct, @status, @barT)`,
       )
       .run(t);
+    return this.db.prepare("SELECT * FROM trades WHERE id = ?").get(lastInsertRowid) as Trade;
   }
 
   update(id: number, change: Partial<Trade>): void {
@@ -149,6 +150,8 @@ export class PaperTrader {
     private readonly log: (msg: string) => void = console.log,
     private readonly clock: () => number = () => Math.floor(Date.now() / 1000),
     private readonly random: () => number = Math.random,
+    /** Told about each trade once it is stored, both when it opens and when it closes. */
+    private readonly onTrade: (t: Trade) => void = () => {},
   ) {}
 
   /** Buys every coin that signalled on the bar that ended at `barEnd`. */
@@ -199,7 +202,7 @@ export class PaperTrader {
             ? "costly"
             : "open";
     if (grp === "RANDOM" && status !== "open") return false;
-    this.store.add({
+    const added = this.store.add({
       grp,
       mint: r.mint,
       symbol: r.symbol,
@@ -217,6 +220,7 @@ export class PaperTrader {
       status,
     });
     this.log(`[paper] ${grp} ${status === "open" ? "buy" : status} ${r.mint} ${r.symbol}`);
+    if (status === "open") this.onTrade(added);
     return status === "open";
   }
 
@@ -260,7 +264,10 @@ export class PaperTrader {
         markPct,
         ...(why && { status: why, closedAt: now }),
       });
-      if (why) this.log(`[paper] ${t.grp} sell ${t.symbol} ${markPct.toFixed(1)}% (${why})`);
+      if (why) {
+        this.log(`[paper] ${t.grp} sell ${t.symbol} ${markPct.toFixed(1)}% (${why})`);
+        this.onTrade({ ...t, markPct, status: why, closedAt: now });
+      }
     }
     if (unanswered) this.log(`[paper] ${unanswered} of ${due.length} sell quotes unanswered`);
   }
