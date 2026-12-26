@@ -25,6 +25,7 @@ import {
 } from "@/lib/solpulse/format";
 import { chainOf } from "@/lib/solpulse/chains";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
+import { useSavedSort, type Sort } from "@/lib/solpulse/saved-sort";
 import { useBench } from "@/lib/solpulse/store";
 import { usePaper } from "@/lib/solpulse/use-paper";
 import type { Group, Trade } from "@/swap/paper5m";
@@ -54,15 +55,12 @@ interface Row {
   trade?: ShadowTrade; // only browser trades can be opened, closed and deleted by hand
 }
 
-type SortKey = "symbol" | "by" | "at" | "price" | "mcap" | "status" | "pct";
-interface Sort {
-  key: SortKey;
-  desc: boolean;
-}
+const SORT_KEYS = ["symbol", "by", "at", "price", "mcap", "status", "pct"] as const;
+type SortKey = (typeof SORT_KEYS)[number];
 const TEXT_KEYS: SortKey[] = ["symbol", "by", "status"];
 
 /** Without a chosen column: held trades first, then the newest. Unknown values always go last. */
-function compare(a: Row, b: Row, sort: Sort | null): number {
+function compare(a: Row, b: Row, sort: Sort<SortKey> | null): number {
   const usual = Number(b.open) - Number(a.open) || b.at - a.at;
   if (!sort) return usual;
   const x = a[sort.key];
@@ -89,7 +87,7 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
   const { live, state } = usePaper();
   const [only, setOnly] = useState<By | null>(null);
   const [show, setShow] = useState<State>("all");
-  const [sort, setSort] = useState<Sort | null>(null);
+  const [sort, setSort] = useSavedSort("paper", SORT_KEYS);
   const [openId, setOpenId] = useState<string | null>(null);
   const [asked, setAsked] = useState<{ what: "close" | "remove"; row: Row } | null>(null);
   const hidden = useBench((bench) => bench.hiddenTrades);

@@ -9,17 +9,21 @@ import { ChainIcon, CopyAddressButton, OutboundLink, PairLink, PairSocials, Toke
 import { limitsOf, loadFilter, passes, saveFilter, type PairFilter } from "@/lib/solpulse/pair-filter";
 import { PairFilterButton } from "./pair-filter";
 import { PairPage } from "./pair-page";
+import { useSavedSort, type Sort } from "@/lib/solpulse/saved-sort";
 import { Sheet } from "./sheet";
 
-type SortKey =
-  | "change1mPct"
-  | "change1hPct"
-  | "change6hPct"
-  | "change24hPct"
-  | "volume24hUsd"
-  | "traders24h"
-  | "liquidityUsd"
-  | "poolAgeDays";
+const SORT_KEYS = [
+  "change1mPct",
+  "change1hPct",
+  "change6hPct",
+  "change24hPct",
+  "volume24hUsd",
+  "traders24h",
+  "liquidityUsd",
+  "poolAgeDays",
+] as const;
+type SortKey = (typeof SORT_KEYS)[number];
+const USUAL: Sort<SortKey> = { key: "liquidityUsd", desc: true };
 
 interface LiveFeedProps {
   tokens: LiveTokenSnapshot[];
@@ -45,8 +49,8 @@ export function LiveFeed(props: LiveFeedProps) {
 
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
-  const [sortKey, setSortKey] = useState<SortKey>("liquidityUsd");
-  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
+  const [savedSort, setSort] = useSavedSort("pairs", SORT_KEYS);
+  const { key: sortKey, desc } = savedSort ?? USUAL;
   const [chain, setChain] = useState<ChainId | null>(null);
   const [filter, setFilter] = useState<PairFilter>({});
   // After the first draw, which has to match the page the server sent.
@@ -108,25 +112,19 @@ export function LiveFeed(props: LiveFeedProps) {
           token.name.toLowerCase().includes(q) ||
           token.mint.toLowerCase().includes(q)),
     );
-    const dir = sortDir === "desc" ? -1 : 1;
+    const dir = desc ? -1 : 1;
     return [...filtered].sort((a, b) => {
       const av = typeof a[sortKey] === "number" ? a[sortKey] : -999999;
       const bv = typeof b[sortKey] === "number" ? b[sortKey] : -999999;
       return (av - bv) * dir;
     });
-  }, [tokens, query, chain, filter, sortKey, sortDir]);
+  }, [tokens, query, chain, filter, sortKey, desc]);
 
   const filtering = limitsOf(filter).length > 0;
 
-  const toggleSort = (key: SortKey) => {
-    if (sortKey === key) setSortDir((dir) => (dir === "desc" ? "asc" : "desc"));
-    else {
-      setSortKey(key);
-      setSortDir("desc");
-    }
-  };
+  const toggleSort = (key: SortKey) => setSort({ key, desc: sortKey === key ? !desc : true });
 
-  const SortIcon = sortDir === "desc" ? ArrowDown : ArrowUp;
+  const SortIcon = desc ? ArrowDown : ArrowUp;
   const feedLive = useBench((state) => state.feedLive);
   const feedError = useBench((state) => state.feedError);
   // Before the first answer the list holds made-up coins.

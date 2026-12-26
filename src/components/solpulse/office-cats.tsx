@@ -95,7 +95,8 @@ const HELD: Record<Key, ReactNode> = {
 export function Cat({ who }: { who: Key }) {
   const { fur, belly, hat, marks, ink } = LOOKS[who];
   return (
-    <svg className="cat block w-full" viewBox="-85 -84 170 192" aria-hidden="true">
+    // The tail swings out past the box.
+    <svg className="cat block w-full overflow-visible" viewBox="-85 -84 170 192" aria-hidden="true">
       <path
         className="tail"
         d="M40 62q56-4 40-58"
