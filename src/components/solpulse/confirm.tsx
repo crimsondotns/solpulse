@@ -1,8 +1,8 @@
-import { CircleX, Trash2, Unplug, Zap } from "lucide-react";
+import { CircleX, KeyRound, Trash2, Unplug, Zap } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { GlassDialog } from "./glass-dialog";
 
-const ICONS = { leave: Unplug, close: CircleX, remove: Trash2, buy: Zap };
+const ICONS = { leave: Unplug, close: CircleX, remove: Trash2, replace: KeyRound, buy: Zap };
 
 interface ConfirmProps {
   open: boolean;

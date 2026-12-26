@@ -205,7 +205,8 @@ body:has(dialog[open], [aria-modal="true"]) :is(main, main .sheet, .app-rail) {
   color: var(--color-down);
 }
 
-.confirm.is-close > svg {
+.confirm.is-close > svg,
+.confirm.is-replace > svg {
   color: var(--color-warn);
 }
 

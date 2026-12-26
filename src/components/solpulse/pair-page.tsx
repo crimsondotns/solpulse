@@ -151,6 +151,9 @@ function OrderButton({ token, onSnipe }: PairPageProps) {
   // A real swap of a Solana coin needs a Solana wallet; a paper order only notes an address.
   const wrongWallet = liveSwap && connection !== null && !connection.solana;
   const wallet = connection && !wrongWallet ? addressFor(connection, token.mint) : undefined;
+  const profile = useBench((state) => state.profiles.find((x) => x.enabled) ?? state.profiles[0]);
+  const sol = profile?.tradeSizeSol ?? 0;
+  const slippagePct = profile?.maxSlippagePct ?? 1;
   const walletName = connection?.wallet.name ?? t.yourWallet;
   const [confirm, setConfirm] = useState(false);
   const [swapResult, setSwapResult] = useState<string | null>(null);
@@ -163,15 +166,13 @@ function OrderButton({ token, onSnipe }: PairPageProps) {
       return;
     }
     if (!wallet) return;
-    const { profiles } = useBench.getState();
-    const profile = profiles.find((item) => item.enabled) ?? profiles[0];
     setSwapping(true);
     setSwapResult(null);
     void swapSolForMint({
       owner: wallet,
       mint: token.mint,
-      sol: profile?.tradeSizeSol ?? 0,
-      slippagePct: profile?.maxSlippagePct ?? 1,
+      sol,
+      slippagePct,
     })
       .then((signature) => setSwapResult(`Sent ${signature.slice(0, 8)}…`))
       .catch((error: unknown) =>
@@ -203,7 +204,7 @@ function OrderButton({ token, onSnipe }: PairPageProps) {
         title={fill(liveSwap ? t.swapTitle : t.snipeTitle, { symbol: token.symbol })}
         body={
           liveSwap
-            ? fill(t.swapBody, { wallet: walletName })
+            ? fill(t.swapBody, { wallet: walletName, sol, slippage: slippagePct })
             : swapOn
               ? t.evmPaperOnly
               : t.snipeBody

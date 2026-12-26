@@ -7,6 +7,7 @@ import { chainOf } from "@/lib/solpulse/chains";
 import { formatCoin, formatPrice } from "@/lib/solpulse/format";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
+import { ConfirmDialog } from "./confirm";
 import { GlassDialog } from "./glass-dialog";
 
 export function ConnectionsPanel() {
@@ -30,6 +31,8 @@ function Telegram() {
   const [wrong, setWrong] = useState<AlertField | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  // What cannot be undone is asked about first: the saved token is shown nowhere.
+  const [asked, setAsked] = useState<"forget" | "replace" | null>(null);
 
   const ask = async (init?: RequestInit) => {
     setBusy(true);
@@ -62,16 +65,18 @@ function Telegram() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open]);
 
-  const save = (event: FormEvent) => {
-    event.preventDefault();
+  const live = view && view !== "offline" ? view : null;
+  const send = () =>
     void ask({
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(form),
     });
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    if (live?.hasToken && form.token.trim()) setAsked("replace");
+    else send();
   };
-
-  const live = view && view !== "offline" ? view : null;
   const state = live?.state ?? (view === "offline" ? "offline" : "idle");
   const status = {
     ok: t.statusConnected,
@@ -191,7 +196,7 @@ function Telegram() {
                       type="button"
                       className="btn-soft"
                       disabled={busy}
-                      onClick={() => void ask({ method: "DELETE" })}
+                      onClick={() => setAsked("forget")}
                     >
                       {text.forget}
                     </button>
@@ -199,6 +204,24 @@ function Telegram() {
                 </div>
               </form>
             </GlassDialog>,
+            document.body,
+          )
+        : null}
+      {open && asked
+        ? createPortal(
+            <ConfirmDialog
+              open
+              kind={asked === "forget" ? "remove" : "replace"}
+              title={asked === "forget" ? text.forgetTitle : text.replaceTitle}
+              body={asked === "forget" ? text.forgetBody : text.replaceBody}
+              confirmLabel={asked === "forget" ? text.forget : text.replace}
+              onCancel={() => setAsked(null)}
+              onConfirm={() => {
+                setAsked(null);
+                if (asked === "forget") void ask({ method: "DELETE" });
+                else send();
+              }}
+            />,
             document.body,
           )
         : null}
