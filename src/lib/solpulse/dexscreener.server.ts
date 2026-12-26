@@ -127,7 +127,7 @@ export function decodeScreener(buffer: Buffer, now = Date.now()): DexRow[] {
       name: base ? text(base, 2) || text(base, 3) : "",
       pairAddress: text(fields, 9),
       dexId: text(fields, 7) || "solana",
-      quoteSymbol: quote ? text(quote, 3) || "SOL" : "SOL",
+      quoteSymbol: quote ? text(quote, 3) : "",
       priceUsd: price,
       liquidityUsd: decimal(message(fields, 22)) ?? 0,
       marketCapUsd: decimal(message(fields, 23)) ?? 0,

@@ -1,24 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Activity, Cat, Check, ChevronDown, PanelLeft, Rss, ScrollText, Settings, Wallet } from "lucide-react";
-import { askAgent } from "@/lib/solpulse/agent";
-import { swapSolForMint } from "@/lib/solpulse/swap";
-import { splitCoin } from "@/lib/solpulse/chains";
-import { addressFor, disconnectWallet, useWallet } from "@/lib/solpulse/wallet";
+import { Activity, Cat, Check, ChevronDown, PanelLeft, ScrollText, Settings, Wallet } from "lucide-react";
+import { disconnectWallet, useWallet } from "@/lib/solpulse/wallet";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { useTheme } from "@/lib/solpulse/theme";
-import { useBench } from "@/lib/solpulse/store";
+import { ConnectionsPanel } from "./connections";
+import { TipStylePicker } from "./tips";
 import { ConfirmDialog } from "./primitives";
 import { WalletMenu } from "./wallet-menu";
-import type { ClientProfile } from "@/lib/solpulse/types";
 
-export type NavTab = "live" | "office" | "shadow" | "connections";
+export type NavTab = "live" | "office" | "shadow";
 
-const NAV_ITEMS: { id: NavTab; label: "pairs" | "office" | "paperLog" | "feeds"; icon: typeof Activity }[] = [
+const NAV_ITEMS: { id: NavTab; label: "pairs" | "office" | "paperLog"; icon: typeof Activity }[] = [
   { id: "live", label: "pairs", icon: Activity },
   { id: "office", label: "office", icon: Cat },
   { id: "shadow", label: "paperLog", icon: ScrollText },
-  { id: "connections", label: "feeds", icon: Rss },
 ];
 
 interface RailProps {
@@ -80,7 +76,8 @@ export function SideRail({
             <button
               key={item.id}
               type="button"
-              title={t[item.label]}
+              data-tip={collapsed ? t[item.label] : undefined}
+              data-tip-side="right"
               onClick={() => onSelectTab(item.id)}
               className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm md:w-full ${
                 collapsed ? "md:justify-center md:px-2" : "justify-between"
@@ -100,7 +97,8 @@ export function SideRail({
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}
-          title={t.settings}
+          data-tip={collapsed ? t.settings : undefined}
+          data-tip-side="right"
           className={`flex items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-mute hover:bg-wash hover:text-ink ${
             collapsed ? "md:justify-center md:px-2" : ""
           }`}
@@ -115,7 +113,8 @@ export function SideRail({
             type="button"
             onClick={openPicker}
             className={`btn-line ${collapsed ? "icon-only" : "w-full"}`}
-            title={t.connect}
+            data-tip={collapsed ? t.connect : undefined}
+            data-tip-side="right"
           >
             <Wallet className="size-4" strokeWidth={1.5} />
             <span className={collapsed ? "md:sr-only" : ""}>{t.connect}</span>
@@ -144,22 +143,9 @@ export function SideRail({
 }
 
 function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { lang, setLang, t, tr } = useI18n();
+  const { lang, setLang, t } = useI18n();
   const { theme, setTheme } = useTheme();
-  const profiles = useBench((state) => state.profiles);
-  const liveSwap = useBench((state) => state.liveSwap);
-  const wallet = useWallet((state) => state.current);
-  const [order, setOrder] = useState("");
-  const [orderNote, setOrderNote] = useState<string[]>([]);
-  const [running, setRunning] = useState(false);
   const [tab, setTab] = useState<SettingsTab>("appearance");
-  const [agentId, setAgentId] = useState<string | null>(null);
-  const [size, setSize] = useState("");
-  const [slip, setSlip] = useState("");
-  const [take, setTake] = useState("");
-  const [stop, setStop] = useState("");
-  const [openMax, setOpenMax] = useState("");
-  const [revoked, setRevoked] = useState(true);
   const [notify, setNotify] = useState(false);
   const [notifyNote, setNotifyNote] = useState("");
 
@@ -174,92 +160,12 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
 
   useEffect(() => {
     if (!open) return;
-    const list = useBench.getState().profiles;
-    const current = list.find((item) => item.enabled) ?? list[0];
     setTab("appearance");
-    setAgentId(current?.id ?? null);
     setNotify(window.localStorage.getItem("solpulse-notify") === "on" && canNotify());
     setNotifyNote(notifyStatus(t));
   }, [open, t]);
 
-  useEffect(() => {
-    if (!open || !agentId) return;
-    const current = useBench.getState().profiles.find((item) => item.id === agentId);
-    if (!current) return;
-    setSize(String(current.tradeSizeSol));
-    setSlip(String(current.maxSlippagePct));
-    setTake(String(current.takeProfitPct));
-    setStop(String(current.stopLossPct));
-    setOpenMax(String(current.maxOpenPositions));
-    setRevoked(current.requireRevokedAuthorities);
-  }, [open, agentId]);
-
   if (!open) return null;
-
-  const agent = profiles.find((item) => item.id === agentId) ?? null;
-
-  const runOrder = () => {
-    if (!agent) return;
-    const text = order.trim();
-    if (!text) {
-      setOrderNote(["Write an order first."]);
-      return;
-    }
-    const saved: ClientProfile = {
-      ...agent,
-      tradeSizeSol: keepNumber(size, agent.tradeSizeSol),
-      maxSlippagePct: keepNumber(slip, agent.maxSlippagePct),
-      takeProfitPct: keepNumber(take, agent.takeProfitPct),
-      stopLossPct: keepNumber(stop, agent.stopLossPct),
-      maxOpenPositions: Math.round(keepNumber(openMax, agent.maxOpenPositions)),
-      requireRevokedAuthorities: revoked,
-    };
-    useBench.getState().saveProfile(saved, agent.id);
-    // A real swap can only be sent on Solana.
-    const tokens = useBench
-      .getState()
-      .tokens.filter(
-        (token) =>
-          token.priceUsd > 0 && (!liveSwap || splitCoin(token.mint).chain === "solana"),
-      );
-    if (tokens.length === 0) {
-      setOrderNote(["The tape is empty."]);
-      return;
-    }
-    setRunning(true);
-    setOrderNote(["Asking your wallet…"]);
-    void askAgent({
-      data: {
-        order: text,
-        tape: tokens.slice(0, 24).map((token) => ({
-          mint: token.mint,
-          symbol: token.symbol,
-          change1mPct: token.change1mPct,
-          liquidityUsd: token.liquidityUsd,
-        })),
-      },
-    })
-      .then(async (pick) => {
-        if (!liveSwap) {
-          setOrderNote([`${pick.symbol}.`, pick.reason, useBench.getState().snipe(pick.mint, wallet ? addressFor(wallet, pick.mint) : "paper")]);
-          return;
-        }
-        if (!wallet?.solana) {
-          setOrderNote(["Connect a Solana wallet first."]);
-          return;
-        }
-        setOrderNote(["Asking your wallet…", pick.symbol]);
-        const signature = await swapSolForMint({
-          owner: wallet.solana.address,
-          mint: pick.mint,
-          sol: saved.tradeSizeSol,
-          slippagePct: saved.maxSlippagePct,
-        });
-        setOrderNote([`${pick.symbol}.`, pick.reason, `${signature.slice(0, 8)}…`]);
-      })
-      .catch((error: unknown) => setOrderNote([error instanceof Error ? error.message : "Swap failed."]))
-      .finally(() => setRunning(false));
-  };
 
   const toggleNotify = async () => {
     if (notify) {
@@ -328,6 +234,7 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
               ]}
               onChange={(id) => setLang(id === "th" ? "th" : "en")}
             />
+            <TipStylePicker />
           </div>
 
           <div role="tabpanel" inert={tab !== "notifications"} className={tab === "notifications" ? undefined : "is-off"}>
@@ -338,46 +245,8 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
             <p className="note">{notifyNote}</p>
           </div>
 
-          <div role="tabpanel" inert={tab !== "agents"} className={tab === "agents" ? "flex flex-col gap-4" : "is-off flex flex-col gap-4"}>
-            {agent ? (
-              <>
-                <label className="agent-order">
-                  <span className="sr-only">{t.order}</span>
-                  <textarea
-                    value={order}
-                    onChange={(event) => setOrder(event.target.value)}
-                    placeholder={t.orderPlaceholder}
-                    rows={3}
-                  />
-                </label>
-                {orderNote.length > 0 ? <p className="note">{orderNote.map(tr).join(" ")}</p> : <p className="note">{t.agentBy}</p>}
-                <div className="settings-row">
-                  <span>{t.liveSwap}</span>
-                  <button
-                    type="button"
-                    className="switch"
-                    aria-pressed={liveSwap}
-                    aria-label={t.liveSwap}
-                    onClick={() => useBench.getState().setLiveSwap(!liveSwap)}
-                  />
-                </div>
-                <p className="note">{t.liveSwapNote}</p>
-                <SettingField label={t.size} suffix="SOL" value={size} onChange={setSize} />
-                <SettingField label={t.slippage} suffix="%" value={slip} onChange={setSlip} />
-                <SettingField label={t.takeProfit} suffix="%" value={take} onChange={setTake} />
-                <SettingField label={t.stopLoss} suffix="%" value={stop} onChange={setStop} />
-              </>
-            ) : (
-              <p className="note">{t.noAgent}</p>
-            )}
-            <div className="dialog-actions">
-              <button type="button" className="btn-quiet" onClick={onClose}>
-                {t.cancel}
-              </button>
-              <button type="button" className="btn-solid" onClick={runOrder} disabled={!agent || running}>
-                {running ? t.orderAsking : t.run}
-              </button>
-            </div>
+          <div role="tabpanel" inert={tab !== "connections"} className={tab === "connections" ? undefined : "is-off"}>
+            <ConnectionsPanel />
           </div>
         </div>
         </div>
@@ -387,9 +256,9 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
   );
 }
 
-const SETTINGS_TABS: { id: SettingsTab }[] = [{ id: "appearance" }, { id: "notifications" }, { id: "agents" }];
+const SETTINGS_TABS: { id: SettingsTab }[] = [{ id: "appearance" }, { id: "notifications" }, { id: "connections" }];
 
-type SettingsTab = "appearance" | "notifications" | "agents";
+type SettingsTab = "appearance" | "notifications" | "connections";
 
 function canNotify() {
   return typeof Notification !== "undefined" && Notification.permission === "granted";
@@ -488,31 +357,4 @@ function SettingSelect({
       </div>
     </div>
   );
-}
-
-function SettingField({
-  label,
-  value,
-  onChange,
-  suffix,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  suffix?: string;
-}) {
-  return (
-    <label className="settings-row">
-      <span>{label}</span>
-      <span className="dialog-input">
-        <input value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" />
-        {suffix ? <span>{suffix}</span> : null}
-      </span>
-    </label>
-  );
-}
-
-function keepNumber(value: string, fallback: number) {
-  const next = Number(value);
-  return Number.isFinite(next) && next >= 0 ? next : fallback;
 }

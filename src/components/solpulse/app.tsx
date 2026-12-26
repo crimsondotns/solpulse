@@ -9,11 +9,11 @@ import { SideRail, type NavTab } from "./nav";
 import { LiveFeed } from "./live-feed";
 import { PaperLog } from "./shadow-log";
 import { OfficeView } from "./office-view";
-import { ConnectionsView } from "./connections";
 import { CopiedToast } from "./primitives";
+import { Tips } from "./tips";
 import { WalletPicker } from "./wallet-picker";
 
-const TITLES = { live: "pairs", office: "office", shadow: "paperLog", connections: "feeds" } as const;
+const TITLES = { live: "pairs", office: "office", shadow: "paperLog" } as const;
 
 export function SolPulseApp() {
   return (
@@ -104,14 +104,14 @@ function Bench() {
           />
         ) : null}
         {tab === "office" ? <OfficeView /> : null}
-        {tab === "shadow" || tab === "connections" ? (
+        {tab === "shadow" ? (
           <div className="px-4 py-6 md:px-8">
-            {tab === "shadow" ? <PaperLog trades={trades} tokensByMint={tokensByMint} onCloseTrade={(id) => useBench.getState().closeTrade(id)} /> : null}
-            {tab === "connections" ? <ConnectionsView /> : null}
+            <PaperLog trades={trades} tokensByMint={tokensByMint} onCloseTrade={(id) => useBench.getState().closeTrade(id)} />
           </div>
         ) : null}
       </main>
       <CopiedToast />
+      <Tips />
       <WalletPicker />
       <BackToTop />
     </div>

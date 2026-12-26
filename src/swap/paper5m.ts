@@ -344,5 +344,5 @@ export interface PaperSnapshot {
   stats: Record<Group, ReturnType<typeof stats>>;
   progress: typeof VERDICT;
   book: ReturnType<typeof book>;
-  trades: Trade[];
+  trades: (Trade & { entryMcap: number | null })[];
 }

@@ -32,17 +32,9 @@ const EXACT: Record<string, string> = {
     "DEX Screener · มาแรงใน 5 นาทีและ 6 ชม. ทั้ง 5 เชน · สภาพคล่องอย่างน้อย $100k · คู่เหรียญอายุอย่างน้อย 72 ชม.",
   "Waiting for DEX Screener. Showing the local replay until it answers.":
     "กำลังรอ DEX Screener ระหว่างนี้แสดงข้อมูลจำลองในเครื่อง",
-  "Buyer counts are part of the replay, not a live wash-trade filter":
-    "จำนวนผู้ซื้อมาจากข้อมูลจำลอง ไม่ใช่ตัวกรองการปั่นวอลุ่มแบบสด",
-  "Slippage is modeled, including a latency penalty": "สลิปเพจเป็นค่าประมาณ รวมค่าความล่าช้าแล้ว",
 
-  "Write an order first.": "พิมพ์คำสั่งก่อน",
-  "The tape is empty.": "ยังไม่มีข้อมูลราคา",
   "Connect a Solana wallet first.": "เชื่อมวอลเล็ต Solana ก่อน",
-  "Asking your wallet…": "กำลังถามวอลเล็ต…",
   "Swap failed.": "สวอปไม่สำเร็จ",
-  "XAI_API_KEY is not set.": "ยังไม่ได้ตั้งค่า XAI_API_KEY",
-  "Grok picked a token that is not on the tape.": "Grok เลือกเหรียญที่ไม่มีในรายการ",
 
   "Real swaps work on Solana only.": "สวอปจริงใช้ได้เฉพาะ Solana",
   "That mint is already SOL.": "เหรียญนี้คือ SOL อยู่แล้ว",
@@ -67,7 +59,6 @@ const PATTERNS: [RegExp, (...parts: string[]) => string][] = [
   [/^Signal rejected: (.+)$/, (reason) => `สัญญาณถูกปฏิเสธ: ${toThai(reason)}`],
   [/^(.+) not sniped\. (.+)$/, (symbol, reason) => `ไม่ได้สไนป์ ${symbol}: ${toThai(reason)}`],
   [/^Sent (\S+…)$/, (signature) => `ส่งแล้ว ${signature}`],
-  [/^Grok (\d+)$/, (status) => `Grok ตอบกลับด้วยข้อผิดพลาด ${status}`],
   [/^(.+) cannot send a swap from this browser\.$/, (wallet) => `${wallet} ส่งสวอปจากเบราว์เซอร์นี้ไม่ได้`],
   [/^(.+) did not return a signature\.$/, (wallet) => `${wallet} ไม่ได้ส่งลายเซ็นกลับมา`],
 ];

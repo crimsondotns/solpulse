@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { ClientProfile, ClientProfileInput, ConfigStatus, DexRow, FeedHealth } from "./types";
-import { LATENCY_PENALTY_BPS } from "./types";
+import type { ClientProfile, ClientProfileInput, DexRow, FeedHealth } from "./types";
 import {
   advanceBench,
   applyDexFeed,
@@ -174,39 +173,3 @@ export function feedHealth(
       state.feedError ?? "Waiting for DEX Screener. Showing the local replay until it answers.",
   };
 }
-
-export const CONFIG: ConfigStatus = {
-  mode: "shadow",
-  pollIntervalMs: 1000,
-  universeRefreshMs: 600_000,
-  latencyPenaltyBps: LATENCY_PENALTY_BPS,
-  integrations: {
-    dexscreenerPoll: {
-      configured: true,
-      cost: "Public screener stream · no API key",
-      status: "live",
-    },
-    geckoterminal: {
-      configured: false,
-      cost: "Buyer counts are part of the replay, not a live wash-trade filter",
-      note: "Not connected",
-    },
-    jupiterQuote: {
-      configured: false,
-      hasApiKey: false,
-      cost: "Slippage is modeled, including a latency penalty",
-      endpoint: "local",
-    },
-    solanaRpcWs: {
-      configured: false,
-      cost: "Optional",
-      status: "not set",
-    },
-    telegramBot: {
-      configured: false,
-      hasToken: false,
-      hasChatId: false,
-      cost: "Off",
-    },
-  },
-};

@@ -1,8 +1,16 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, CircleHelp, X } from "lucide-react";
 import type { LiveTokenSnapshot, ShadowTrade } from "@/lib/solpulse/types";
 import { combinedPnl, realizedPnl, unrealizedPnl } from "@/lib/solpulse/engine";
-import { deltaTone, formatPct, formatPrice, formatSol, toneClass } from "@/lib/solpulse/format";
+import {
+  deltaTone,
+  formatPct,
+  formatPrice,
+  formatSol,
+  formatUsd,
+  formatUsdFull,
+  toneClass,
+} from "@/lib/solpulse/format";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { usePaper } from "@/lib/solpulse/use-paper";
 import type { Group, Trade } from "@/swap/paper5m";
@@ -22,10 +30,30 @@ interface Row {
   note?: string;
   amount: string;
   at: number; // ms
+  price: number | null; // at entry, null when it was never bought
+  mcap: number | null; // at entry
   open: boolean;
   status: string;
   pct: number | null;
   trade?: ShadowTrade; // only browser trades can be opened and closed by hand
+}
+
+type SortKey = "symbol" | "by" | "at" | "price" | "mcap" | "status" | "pct";
+interface Sort {
+  key: SortKey;
+  desc: boolean;
+}
+const TEXT_KEYS: SortKey[] = ["symbol", "by", "status"];
+
+/** Without a chosen column: held trades first, then the newest. Unknown values always go last. */
+function compare(a: Row, b: Row, sort: Sort | null): number {
+  const usual = Number(b.open) - Number(a.open) || b.at - a.at;
+  if (!sort) return usual;
+  const x = a[sort.key];
+  const y = b[sort.key];
+  if (x === null || y === null) return Number(x === null) - Number(y === null) || usual;
+  const order = typeof x === "string" ? x.localeCompare(String(y)) : Number(x) - Number(y);
+  return (sort.desc ? -order : order) || usual;
 }
 
 interface PaperLogProps {
@@ -45,8 +73,16 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
   const { live, state } = usePaper();
   const [only, setOnly] = useState<By | null>(null);
   const [show, setShow] = useState<State>("all");
+  const [sort, setSort] = useState<Sort | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
+
+  // First press sorts, the second turns it around, the third goes back to the usual order.
+  const pressSort = (key: SortKey) => {
+    const first = !TEXT_KEYS.includes(key);
+    if (sort?.key !== key) setSort({ key, desc: first });
+    else setSort(sort.desc === first ? { key, desc: !first } : null);
+  };
 
   const markOf = (trade: ShadowTrade) => tokensByMint.get(trade.mint)?.priceUsd ?? null;
   const pctOf = (trade: ShadowTrade) =>
@@ -75,6 +111,8 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
         note: notes.filter(Boolean).join(" · ") || undefined,
         amount: "$100",
         at: trade.loggedAt * 1000,
+        price: priced ? trade.price : null,
+        mcap: priced ? (trade.entryMcap ?? null) : null,
         open: trade.status === "open",
         status: botStatus[trade.status] + (trade.missedBars ? ` (${copy.gap})` : ""),
         pct: priced ? trade.markPct : null,
@@ -82,6 +120,9 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
     }),
     ...trades.map((trade): Row => {
       const open = trade.status === "OPEN";
+      // Not saved with these orders, so taken from the coin's supply while it is in the feed.
+      const token = tokensByMint.get(trade.mint);
+      const supply = token?.priceUsd ? token.marketCapUsd / token.priceUsd : 0;
       return {
         key: trade.id,
         by: "mine",
@@ -91,6 +132,8 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
         note: trade.source === "snipe" ? t.snipe : trade.source === "test" ? t.test : undefined,
         amount: `${trade.sizeSol.toFixed(2)} SOL`,
         at: trade.openedAt,
+        price: trade.entryPriceUsd,
+        mcap: supply > 0 ? supply * trade.entryPriceUsd : null,
         open,
         status: !open
           ? trade.closeReason
@@ -103,11 +146,13 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
         trade,
       };
     }),
-  ].sort((a, b) => Number(b.open) - Number(a.open) || b.at - a.at);
+  ];
 
-  const shown = rows.filter(
-    (row) => (!only || row.by === only) && (show === "all" || row.open === (show === "open")),
-  );
+  const shown = rows
+    .filter(
+      (row) => (!only || row.by === only) && (show === "all" || row.open === (show === "open")),
+    )
+    .sort((a, b) => compare(a, b, sort));
 
   const done = trades.filter((trade) => trade.status === "CLOSED");
   const realized = trades.reduce((sum, trade) => sum + realizedPnl(trade), 0);
@@ -165,28 +210,53 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
 
   return (
     <div className="space-y-8">
-      <div className="max-w-prose">
-        <h1 className="text-balance text-2xl font-medium">{t.paperLog}</h1>
-        <p className="mt-2 text-pretty text-base leading-6">{state}</p>
-        <p className="mt-2 text-pretty text-sm leading-6 text-mute">{copy.rule}</p>
+      <div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="text-2xl font-medium">{t.paperLog}</h1>
+          <button type="button" popoverTarget="paper-rule" className="chip">
+            <CircleHelp className="size-4" strokeWidth={1.5} aria-hidden />
+            {copy.hint}
+          </button>
+        </div>
+        <p className="mt-1 text-pretty text-sm leading-6 text-mute">{state}</p>
       </div>
 
-      <section className="max-w-prose text-sm leading-6">
-        <h2 className="text-base font-medium">{copy.byRule}</h2>
-        <dl className="mt-1 space-y-1">
+      {/* The browser closes it on Escape or a press outside. */}
+      <section
+        id="paper-rule"
+        popover="auto"
+        aria-labelledby="paper-rule-title"
+        className="dialog m-auto max-h-[85dvh] w-[min(calc(100%-2rem),34rem)]! overflow-y-auto text-sm leading-6 text-ink backdrop:bg-black/50"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="paper-rule-title" className="text-base font-medium">
+            {copy.byRule}
+          </h2>
+          <button
+            type="button"
+            popoverTarget="paper-rule"
+            popoverTargetAction="hide"
+            aria-label={copy.hintClose}
+            className="-m-2 p-2 text-mute hover:text-ink"
+          >
+            <X className="size-4" strokeWidth={1.5} aria-hidden />
+          </button>
+        </div>
+        <dl className="mt-3 space-y-3">
           {[
             [copy.ruleCoins, copy.coins],
             [copy.ruleBuys, copy.buys],
             [copy.ruleSells, copy.sells],
           ].map(([name, text]) => (
             <div key={name} className="text-pretty">
-              <dt className="inline text-mute">{name}</dt> <dd className="inline">{text}</dd>
+              <dt className="text-mute">{name}</dt>
+              <dd>{text}</dd>
             </div>
           ))}
         </dl>
-        <p className="mt-4 text-pretty text-warn">{copy.proof}</p>
+        <p className="mt-4! text-sm! text-pretty text-warn!">{copy.proof}</p>
         {live ? (
-          <p className="mt-1 text-pretty tabular-nums">
+          <p className="mt-3! text-sm! text-pretty text-ink! tabular-nums">
             {fill(copy.progress, {
               ...live.progress,
               needTrades: VERDICT.trades,
@@ -195,6 +265,7 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
             })}
           </p>
         ) : null}
+        <p className="mt-3! text-sm! text-pretty">{copy.rule}</p>
       </section>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -249,11 +320,25 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
             <table>
               <thead>
                 <tr>
-                  <th>{copy.coin}</th>
-                  <th>{copy.by}</th>
-                  <th>{copy.bought}</th>
-                  <th>{copy.status}</th>
-                  <th className="text-right">{copy.result}</th>
+                  {(
+                    [
+                      ["symbol", copy.coin],
+                      ["by", copy.by],
+                      ["at", copy.bought],
+                      ["price", copy.entryPrice, true],
+                      ["mcap", copy.entryMcap, true],
+                      ["status", copy.status],
+                      ["pct", copy.result, true],
+                    ] as const
+                  ).map(([key, label, right]) => (
+                    <SortHead
+                      key={key}
+                      label={label}
+                      right={right}
+                      desc={sort?.key === key ? sort.desc : null}
+                      onClick={() => pressSort(key)}
+                    />
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -297,17 +382,28 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
                           </span>
                           <span className="block text-mute tabular-nums">{row.amount}</span>
                         </td>
-                        <td className="text-sm tabular-nums">
-                          <span className="block">{when(row.at)}</span>
-                          {row.trade ? (
-                            <span className="block text-mute">
-                              {formatPrice(row.trade.entryPriceUsd)}
-                            </span>
-                          ) : null}
+                        <td className="text-sm tabular-nums">{when(row.at)}</td>
+                        <td className="text-right! text-sm tabular-nums">
+                          {formatPrice(row.price)}
+                        </td>
+                        <td className="text-right! text-sm tabular-nums">
+                          {row.mcap === null ? (
+                            "—"
+                          ) : (
+                            <button
+                              type="button"
+                              className="tabular-nums"
+                              data-tip={formatUsdFull(row.mcap)}
+                              data-tip-label={copy.entryMcap}
+                              data-copy={String(Math.round(row.mcap))}
+                            >
+                              {formatUsd(row.mcap)}
+                            </button>
+                          )}
                         </td>
                         <td className="text-sm">{row.status}</td>
                         <td
-                          className={`text-right text-sm font-medium tabular-nums ${toneClass(deltaTone(row.pct))}`}
+                          className={`text-right! text-sm font-medium tabular-nums ${toneClass(deltaTone(row.pct))}`}
                         >
                           {formatPct(row.pct, 1)}
                           {row.trade ? (
@@ -319,7 +415,7 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
                       </tr>
                       {expanded && row.trade ? (
                         <tr>
-                          <td colSpan={5} className="wrap">
+                          <td colSpan={7} className="wrap">
                             <Detail
                               trade={row.trade}
                               mark={markOf(row.trade)}
@@ -342,6 +438,32 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
         )}
       </div>
     </div>
+  );
+}
+
+function SortHead({
+  label,
+  right = false,
+  desc,
+  onClick,
+}: {
+  label: string;
+  right?: boolean;
+  desc: boolean | null; // null: not sorted by this column
+  onClick: () => void;
+}) {
+  const Icon = desc ? ArrowDown : ArrowUp;
+  return (
+    <th aria-sort={desc === null ? undefined : desc ? "descending" : "ascending"}>
+      <button
+        type="button"
+        onClick={onClick}
+        className={`flex w-full items-center gap-1 hover:text-ink ${right ? "justify-end" : ""} ${desc === null ? "" : "text-ink"}`}
+      >
+        {label}
+        {desc === null ? null : <Icon className="size-3" strokeWidth={1.5} aria-hidden />}
+      </button>
+    </th>
   );
 }
 

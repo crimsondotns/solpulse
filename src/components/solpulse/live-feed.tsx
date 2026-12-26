@@ -320,12 +320,12 @@ export function LiveFeed(props: LiveFeedProps) {
                     <TokenAvatar symbol={event.symbol} mint={event.mint} />
                     <button type="button" onClick={() => markEventRead(event.id)} className="min-w-0 flex-1 text-left">
                       <p className={`flex min-w-0 items-baseline gap-1 text-base ${read ? "text-mute" : ""}`}>
-                        <span className="truncate font-medium" title={event.symbol}>{event.symbol}</span>
+                        <span className="truncate font-medium" data-tip={event.symbol}>{event.symbol}</span>
                         <span className={`shrink-0 ${event.decision === "TRIGGERED" ? "text-up" : "text-down"}`}>
                           {event.decision === "TRIGGERED" ? t.enteredOnPaper : t.wasRejected}
                         </span>
                       </p>
-                      <p className="mt-1 truncate text-sm leading-5 text-mute" title={`${tr(event.profileName)} · ${tr(event.reason)}`}>
+                      <p className="mt-1 truncate text-sm leading-5 text-mute" data-tip={`${tr(event.profileName)} · ${tr(event.reason)}`}>
                         {tr(event.profileName)} · {tr(event.reason)}
                       </p>
                       <p className="num mt-2 text-xs text-mute">
@@ -416,7 +416,7 @@ function SortHead({
 }) {
   return (
     <div className="tape-num" role="columnheader">
-      <button type="button" title={title ?? label} onClick={onClick} className={`inline-flex w-full items-center justify-end gap-1 ${active ? "text-ink" : ""}`}>
+      <button type="button" data-tip={title} onClick={onClick} className={`inline-flex w-full items-center justify-end gap-1 ${active ? "text-ink" : ""}`}>
         {active ? <Icon className="size-3" strokeWidth={1.5} /> : null}
         {label}
       </button>
@@ -462,12 +462,12 @@ const TokenRow = memo(function TokenRow({
         <TokenAvatar symbol={token.symbol} mint={token.mint} />
         <div className="min-w-0 flex-1 overflow-hidden">
           <p className="flex min-w-0 items-center gap-1 font-medium">
-            <span className="truncate" title={token.symbol}>{token.symbol}</span>
+            <span className="truncate" data-tip={token.symbol}>{token.symbol}</span>
             {status === "signal" ? <span className="shrink-0 font-normal text-up">{t.signal}</span> : null}
             {status === "warming" ? <span className="shrink-0 font-normal text-warn">{t.warming}</span> : null}
           </p>
           <p className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-xs text-mute" title={token.name}>{token.name}</span>
+            <span className="truncate text-xs text-mute" data-tip={token.name}>{token.name}</span>
             <PairSocials socials={token.socials} />
           </p>
         </div>

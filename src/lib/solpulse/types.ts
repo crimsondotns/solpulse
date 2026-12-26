@@ -129,20 +129,6 @@ export interface TriggerEvent {
   ts: number;
 }
 
-export interface ConfigStatus {
-  mode: string;
-  pollIntervalMs: number;
-  universeRefreshMs: number;
-  latencyPenaltyBps: number;
-  integrations: {
-    dexscreenerPoll: { configured: boolean; cost: string; status: string };
-    geckoterminal: { configured: boolean; cost: string; note: string };
-    jupiterQuote: { configured: boolean; hasApiKey: boolean; cost: string; endpoint: string };
-    solanaRpcWs: { configured: boolean; cost: string; status: string };
-    telegramBot: { configured: boolean; hasToken: boolean; hasChatId: boolean; cost: string };
-  };
-}
-
 export interface DexRow {
   mint: string; // see chains.ts: "bsc:0x…" outside Solana
   trend?: "6h" | "5m"; // the trending list it came from; "5m" is only in the 5-minute one

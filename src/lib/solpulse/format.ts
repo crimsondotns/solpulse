@@ -13,13 +13,22 @@ export function formatUsd(n: number | null | undefined): string {
   return `$${n.toFixed(0)}`;
 }
 
+/** Every digit, for the tooltip of a shortened amount. */
+export function formatUsdFull(n: number): string {
+  return `$${Math.round(n).toLocaleString("en-US")}`;
+}
+
 export function formatPrice(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n) || n <= 0) return "—";
   if (n >= 1000) return `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   if (n >= 1) return `$${n.toFixed(4)}`;
   if (n >= 0.01) return `$${n.toFixed(5)}`;
-  if (n >= 0.0001) return `$${n.toFixed(6)}`;
-  return `$${n.toFixed(8)}`;
+  // Four or more zeros after the point are counted in a small digit: $0.00003950 is $0.0₄3950.
+  const [digits, exponent] = n.toExponential(3).split("e-");
+  const zeros = Number(exponent) - 1;
+  if (zeros < 4) return `$${n.toFixed(6)}`;
+  const small = String(zeros).replace(/\d/g, (d) => "₀₁₂₃₄₅₆₇₈₉"[Number(d)]);
+  return `$0.0${small}${digits.replace(".", "")}`;
 }
 
 export function formatPct(n: number | null | undefined, digits = 2): string {

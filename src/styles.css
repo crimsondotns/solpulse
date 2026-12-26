@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans:
+    "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --color-canvas: #1e1d1d;
   --color-field: #191919;
   --color-ink: #e6e5e3;
@@ -175,28 +176,6 @@ button:active:not(:disabled),
   padding: 16px 20px 20px;
 }
 
-.agent-order {
-  display: block;
-}
-
-.agent-order textarea {
-  width: 100%;
-  min-height: 72px;
-  resize: vertical;
-  border-radius: 12px;
-  border: 1px solid var(--color-line);
-  background: transparent;
-  color: var(--color-ink);
-  padding: 10px 12px;
-  font-size: 14px;
-  line-height: 21px;
-  letter-spacing: -0.006em;
-}
-
-.agent-order textarea::placeholder {
-  color: var(--color-mute);
-}
-
 .settings-row {
   display: flex;
   align-items: center;
@@ -304,6 +283,27 @@ button:active:not(:disabled),
   font-weight: 500;
   line-height: 28px;
   letter-spacing: -0.006em;
+}
+
+@media (max-width: 40rem) {
+  .dialog.settings {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .settings-tabs {
+    flex-direction: row;
+    min-height: 0;
+    padding: 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .settings-tabs button {
+    flex: 1;
+    padding-inline: 6px;
+    text-align: center;
+  }
 }
 
 .dialog.settings h2 {
@@ -856,8 +856,12 @@ button:active:not(:disabled),
 }
 
 @keyframes panel-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .toast-in {
@@ -869,12 +873,21 @@ button:active:not(:disabled),
 }
 
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes toast-out {
-  to { opacity: 0; transform: translateY(8px); }
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 .tick-up {
@@ -886,11 +899,15 @@ button:active:not(:disabled),
 }
 
 @keyframes tick-up {
-  from { color: #3dd68c; }
+  from {
+    color: #3dd68c;
+  }
 }
 
 @keyframes tick-down {
-  from { color: #ff6b63; }
+  from {
+    color: #ff6b63;
+  }
 }
 
 .shimmer {
@@ -907,8 +924,12 @@ button:active:not(:disabled),
 }
 
 @keyframes shimmer {
-  from { background-position: 120% 0; }
-  to { background-position: -120% 0; }
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

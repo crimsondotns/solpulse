@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { Check, CircleArrowOutUpRight, Copy, ScanSearch } from "lucide-react";
+import { createPortal } from "react-dom";
+import { CircleArrowOutUpRight, Copy, ScanSearch } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { CHAINS, dexUrl, splitCoin, type ChainId } from "@/lib/solpulse/chains";
 import type { TokenSocial } from "@/lib/solpulse/types";
@@ -40,14 +41,16 @@ function ChainBadge({ chain }: { chain: ChainId }) {
   return (
     <span
       className="absolute -right-2 -bottom-1.5 flex size-5 items-center justify-center overflow-hidden rounded-full bg-canvas"
-      title={CHAINS[chain].name}
+      data-tip={CHAINS[chain].name}
     >
       <ChainIcon chain={chain} className="size-3.5" />
     </span>
   );
 }
 
-const NO_PICTURE = <span className="inline-flex size-7 rounded-full bg-wash" aria-hidden="true" />;
+const NO_PICTURE = (
+  <span className="inline-flex size-full rounded-full bg-wash" aria-hidden="true" />
+);
 
 function TokenPicture({ src }: { src: string }) {
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
@@ -63,7 +66,7 @@ function TokenPicture({ src }: { src: string }) {
         loading="lazy"
         width={28}
         height={28}
-        className={`size-7 rounded-full object-cover ${state === "ready" ? "" : "opacity-0"}`}
+        className={`size-full rounded-full object-cover ${state === "ready" ? "" : "opacity-0"}`}
         onLoad={() => setState("ready")}
         onError={() => setState("failed")}
       />
@@ -71,12 +74,19 @@ function TokenPicture({ src }: { src: string }) {
   );
 }
 
-export function TokenAvatar({ mint }: { symbol: string; mint?: string }) {
+export function TokenAvatar({
+  mint,
+  size = "size-7",
+}: {
+  symbol: string;
+  mint?: string;
+  size?: string;
+}) {
   const { chain, address } = splitCoin(mint ?? "");
   // The key starts another coin afresh. Resetting in an effect could run after a cached picture had
   // loaded, and hid it for good.
   return (
-    <span className="relative inline-flex size-7 shrink-0">
+    <span className={`relative inline-flex shrink-0 ${size}`}>
       {mint ? (
         <TokenPicture
           key={mint}
@@ -155,29 +165,16 @@ export async function copyText(text: string) {
 
 export function CopyMintButton({ mint }: { mint: string }) {
   const { t } = useI18n();
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    await copyText(splitCoin(mint).address);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
-  };
-
   return (
     <button
       type="button"
-      onClick={(event) => {
-        event.stopPropagation();
-        void copy();
-      }}
+      onClick={(event) => event.stopPropagation()}
       className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink"
-      aria-label={copied ? t.copied : t.copyMint}
+      aria-label={t.copyMint}
+      data-tip={t.copyMint}
+      data-copy={splitCoin(mint).address}
     >
-      {copied ? (
-        <Check className="size-4" strokeWidth={1.5} />
-      ) : (
-        <Copy className="size-4" strokeWidth={1.5} />
-      )}
+      <Copy className="size-4" strokeWidth={1.5} />
     </button>
   );
 }
@@ -197,7 +194,7 @@ export function TokenLinks({ mint, pairUrl }: { mint: string; pairUrl?: string |
         href={dex}
         onClick={(event) => event.stopPropagation()}
         aria-label="DEX Screener"
-        title="DEX Screener"
+        data-tip="DEX Screener"
         className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink"
       >
         <CircleArrowOutUpRight className="size-4" strokeWidth={1.5} />
@@ -206,7 +203,7 @@ export function TokenLinks({ mint, pairUrl }: { mint: string; pairUrl?: string |
         href={scan}
         onClick={(event) => event.stopPropagation()}
         aria-label={explorer}
-        title={explorer}
+        data-tip={explorer}
         className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink"
       >
         <ScanSearch className="size-4" strokeWidth={1.5} />
@@ -242,7 +239,8 @@ export function ConfirmDialog({
 
   if (!open) return null;
 
-  return (
+  // On the body: inside a sized container it would cover that container instead of the screen.
+  return createPortal(
     <div
       className="scrim fixed inset-0 z-50 flex items-center justify-center px-4"
       onClick={onCancel}
@@ -266,7 +264,8 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -315,10 +314,16 @@ export function PairSocials({ socials }: { socials: TokenSocial[] }) {
   );
 }
 
-function SocialGlyph({ kind }: { kind: TokenSocial["kind"] }) {
+export function SocialGlyph({
+  kind,
+  className = "size-3.5",
+}: {
+  kind: TokenSocial["kind"];
+  className?: string;
+}) {
   if (kind === "x") {
     return (
-      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+      <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
         <path
           fill="currentColor"
           d="M9.3 7.1 13.6 2h-1.2L8.8 6.3 5.7 2H2.2l4.5 6.6L2.2 14h1.2l3.9-4.6 3.3 4.6h3.5L9.3 7.1Zm-1.4 1.6-.5-.6-3.6-5.1h1.5l2.9 4.2.5.6 3.8 5.4H11L7.9 8.7Z"
@@ -328,7 +333,7 @@ function SocialGlyph({ kind }: { kind: TokenSocial["kind"] }) {
   }
   if (kind === "telegram") {
     return (
-      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+      <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
         <path
           fill="currentColor"
           d="M14.3 2.4 1.8 7.2c-.8.3-.8.8-.1 1l3.2 1 7.4-4.7c.4-.2.7 0 .4.3l-6 5.4-.2 3.2c.3 0 .5-.1.6-.3l1.6-1.5 3.3 2.4c.6.3 1 .2 1.2-.6l2.1-10c.2-.9-.3-1.3-1-.1Z"
@@ -338,7 +343,7 @@ function SocialGlyph({ kind }: { kind: TokenSocial["kind"] }) {
   }
   if (kind === "instagram") {
     return (
-      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+      <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
         <path
           fill="currentColor"
           d="M8 4.6A3.4 3.4 0 1 0 11.4 8 3.4 3.4 0 0 0 8 4.6Zm0 5.6A2.2 2.2 0 1 1 10.2 8 2.2 2.2 0 0 1 8 10.2ZM11.7 4.5a.8.8 0 1 1 .8-.8.8.8 0 0 1-.8.8ZM14 5.3a3.3 3.3 0 0 0-.9-2.4 3.3 3.3 0 0 0-2.4-.9c-.9 0-1.2 0-3.7 0s-2.8 0-3.7.1a3.3 3.3 0 0 0-2.4.9 3.3 3.3 0 0 0-.9 2.4c0 .9 0 1.2-.1 3.7s0 2.8.1 3.7a3.3 3.3 0 0 0 .9 2.4 3.3 3.3 0 0 0 2.4.9c.9 0 1.2 0 3.7 0s2.8 0 3.7-.1a3.3 3.3 0 0 0 2.4-.9 3.3 3.3 0 0 0 .9-2.4c0-.9 0-1.2.1-3.7s0-2.8-.1-3.7Zm-1.2 7.3a1.9 1.9 0 0 1-1.1 1.1c-.7.3-2.5.2-3.7.2s-3 0-3.7-.2a1.9 1.9 0 0 1-1.1-1.1c-.3-.7-.2-2.5-.2-3.7s0-3 .2-3.7a1.9 1.9 0 0 1 1.1-1.1c.7-.3 2.5-.2 3.7-.2s3 0 3.7.2a1.9 1.9 0 0 1 1.1 1.1c.3.7.2 2.5.2 3.7s0 3-.2 3.7Z"
@@ -347,7 +352,7 @@ function SocialGlyph({ kind }: { kind: TokenSocial["kind"] }) {
     );
   }
   return (
-    <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+    <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
       <circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
       <path
         fill="none"

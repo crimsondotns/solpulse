@@ -35,7 +35,8 @@ export function WalletMenu({
       <Menu.Trigger
         ref={trigger}
         className={`wallet-account ${collapsed ? "md:w-auto md:justify-center md:px-2" : ""}`}
-        title={wallet.name}
+        data-tip={collapsed ? wallet.name : undefined}
+        data-tip-side="right"
         aria-label={`${wallet.name}, ${t.walletConnected}`}
       >
         {wallet.icon ? <img src={wallet.icon} alt="" /> : <Wallet className="size-6" strokeWidth={1.5} aria-hidden="true" />}

@@ -4,6 +4,8 @@ import { Check, Minus } from "lucide-react";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import type { Profile } from "@/swap/paper5m";
 import * as rule from "@/swap/rule";
+import { OfficeRoom } from "./office-room";
+import { ROUND_SEC, useClock, type Staff } from "./office-round";
 import { officeCss } from "./office-style";
 import { formatPct, formatPrice, formatUsd } from "@/lib/solpulse/format";
 import { CopyMintButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
@@ -14,17 +16,18 @@ export function OfficeView() {
   const copy = t.scene;
   const { live, recording, reading, state } = usePaper();
 
-  // The chart reader moves to the next coin every 10 seconds, and the wall shows that coin.
+  const now = useClock();
+
+  // The cats take the next coin every round, and the wall shows that coin.
   const chart = live?.charts.length
-    ? live.charts[Math.floor(live.now / 10) % live.charts.length]
+    ? live.charts[Math.floor(now / ROUND_SEC) % live.charts.length]
     : undefined;
   const groups = live ? Object.values(live.stats) : [];
   const open = groups.reduce((sum, s) => sum + s.open, 0);
   const closed = groups.reduce((sum, s) => sum + s.closed, 0);
   const main = live?.stats.RULE;
-  const left = live ? 300 - (live.now % 300) : 0;
 
-  const staff = [
+  const staff: Staff[] = [
     {
       key: "scout",
       name: copy.scoutName,
@@ -54,7 +57,7 @@ export function OfficeView() {
             ? fill(copy.judgeDone, { count: closed })
             : copy.judgeIdle,
     },
-  ] as const;
+  ];
 
   return (
     <div className="office space-y-8 px-4 py-6 md:px-8">
@@ -63,6 +66,8 @@ export function OfficeView() {
         <h1 className="text-balance text-2xl font-medium">{t.office}</h1>
         <p className="mt-2 text-pretty text-base leading-6 text-mute">{state}</p>
       </div>
+
+      <OfficeRoom live={live} chart={chart} staff={staff} working={reading} now={now} />
 
       <div className="@container space-y-4">
         <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_16rem]">
@@ -83,13 +88,6 @@ export function OfficeView() {
                 <span className="text-sm text-mute">{copy.of}</span>
               </p>
               <p className="text-sm text-mute">{fill(copy.running, { count: main?.open ?? 0 })}</p>
-              {live ? (
-                <p className="mt-3 border-t border-line pt-3 text-sm text-mute tabular-nums">
-                  {fill(copy.nextBar, {
-                    time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`,
-                  })}
-                </p>
-              ) : null}
             </div>
             <div className="rounded-xl border border-line p-4">
               <h2 className="text-sm text-mute">{copy.near}</h2>
@@ -109,20 +107,6 @@ export function OfficeView() {
             </div>
           </aside>
         </div>
-        <ul className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
-          {staff.map((cat) => (
-            <li
-              key={cat.key}
-              className={`${cat.busy ? "busy" : "idle"} flex min-w-0 flex-col items-center rounded-xl border border-line p-3 text-center`}
-            >
-              <span className="max-w-full truncate rounded-full bg-wash px-3 py-1 text-sm">
-                {cat.say}
-              </span>
-              <Cat {...LOOKS[cat.key]} />
-              <span className="text-sm text-mute">{cat.name}</span>
-            </li>
-          ))}
-        </ul>
       </div>
     </div>
   );
@@ -392,114 +376,5 @@ function Wall({ chart }: { chart: rule.Chart | undefined }) {
       </svg>
       <p className="text-xs text-mute">{copy.chartNote}</p>
     </>
-  );
-}
-
-// The cats keep their own colours in both themes; the rest of the page follows the app's tokens.
-const LOOKS = {
-  scout: {
-    fur: "#f4a259",
-    belly: "#ffe3c2",
-    hat: (
-      <>
-        <path d="M-34-42q34-34 68 0z" fill="#3f7d6a" />
-        <rect x="-2" y="-44" width="52" height="8" rx="4" fill="#2f5f50" />
-      </>
-    ),
-  },
-  analyst: {
-    fur: "#9aa5c4",
-    belly: "#e4e8f5",
-    hat: (
-      <g fill="none" stroke="#2a2340" strokeWidth="4">
-        <circle cx="-16" cy="-6" r="13" />
-        <circle cx="16" cy="-6" r="13" />
-        <path d="M-3-8q3-4 6 0" />
-      </g>
-    ),
-  },
-  clerk: {
-    fur: "#f7ead7",
-    belly: "#fffaf0",
-    hat: (
-      <>
-        <path d="M-40-30h80l-10-12h-60z" fill="#3f9c78" />
-        <circle cx="24" cy="-40" r="11" fill="#d9885a" />
-      </>
-    ),
-  },
-  judge: {
-    fur: "#4a4460",
-    belly: "#c9c3dc",
-    hat: <path d="M-14 36l14 8 14-8v18l-14-8-14 8z" fill="#ff7b6b" />,
-  },
-};
-
-function Cat({ fur, belly, hat }: { fur: string; belly: string; hat: ReactNode }) {
-  return (
-    <svg className="cat my-2 block h-28 w-full" viewBox="-115 -78 230 186" aria-hidden="true">
-      <path
-        className="tail"
-        d="M40 62q56-4 40-58"
-        fill="none"
-        stroke={fur}
-        strokeWidth="17"
-        strokeLinecap="round"
-      />
-      <ellipse cy="54" rx="50" ry="46" fill={fur} />
-      <ellipse cy="62" rx="28" ry="30" fill={belly} />
-      <g className="head">
-        <path d="M-46-14l-4-48 34 22zM46-14l4-48-34 22z" fill={fur} />
-        <path d="M-41-28l-3-22 16 11zM41-28l3-22-16 11z" fill="#f2a0a8" />
-        <ellipse cy="-6" rx="52" ry="42" fill={fur} />
-        <ellipse cy="10" rx="24" ry="17" fill={belly} />
-        <g className="eyes-open">
-          <ellipse cx="-16" cy="-6" rx="6" ry="8" fill="#1b1430" />
-          <ellipse cx="16" cy="-6" rx="6" ry="8" fill="#1b1430" />
-          <circle cx="-14" cy="-9" r="2.4" fill="#fff" />
-          <circle cx="18" cy="-9" r="2.4" fill="#fff" />
-        </g>
-        <g
-          className="eyes-shut"
-          fill="none"
-          stroke="#1b1430"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-        >
-          <path d="M-23-6q7 6 14 0M9-6q7 6 14 0" />
-        </g>
-        <path d="M-4 5h8l-4 5z" fill="#d9637a" />
-        <path
-          d="M0 10q-5 8-11 3M0 10q5 8 11 3"
-          fill="none"
-          stroke="#1b1430"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-
-        <circle cx="-32" cy="8" r="7" fill="#f2a0a8" opacity=".6" />
-        <circle cx="32" cy="8" r="7" fill="#f2a0a8" opacity=".6" />
-        {hat}
-      </g>
-      <g className="zz" fill="var(--color-mute)" fontSize="22">
-        <text x="52" y="-40">
-          z
-        </text>
-        <text x="68" y="-60" fontSize="28">
-          z
-        </text>
-      </g>
-      <rect x="-112" y="80" width="224" height="22" rx="7" fill="#8a5a44" />
-      <rect x="-100" y="102" width="14" height="56" fill="#6e4534" />
-      <rect x="86" y="102" width="14" height="56" fill="#6e4534" />
-      <rect x="-44" y="68" width="88" height="13" rx="4" fill="#26315a" />
-      <ellipse className="paw l" cx="-26" cy="72" rx="15" ry="11" fill={belly} />
-      <ellipse className="paw r" cx="26" cy="72" rx="15" ry="11" fill={belly} />
-      <g transform="translate(58 44)">
-        <rect width="52" height="34" rx="4" fill="#26315a" />
-        <rect className="glow" x="4" y="4" width="44" height="26" rx="2" />
-        <rect x="22" y="34" width="8" height="4" fill="#26315a" />
-      </g>
-    </svg>
   );
 }

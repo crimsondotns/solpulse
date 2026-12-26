@@ -18,6 +18,7 @@ import {
   stats,
   type PaperSnapshot,
   type Profile,
+  type Trade,
 } from "./paper5m.js";
 import { LiveQuoter } from "./quoter.js";
 import {
@@ -193,6 +194,23 @@ function profileOf(mint: string): Profile {
   };
 }
 
+const supplyAt = flow.prepare(`
+  SELECT mcap / usdPrice supply FROM snaps
+  WHERE mint = ? AND t BETWEEN ? AND ? AND mcap > 0 AND usdPrice > 0 ORDER BY t DESC LIMIT 1
+`);
+const entryMcaps = new Map<number, number | null>();
+/** Market cap at the price a trade was entered at, from what the recorder saw in the hour before. */
+function entryMcap(trade: Trade): number | null {
+  let mcap = entryMcaps.get(trade.id);
+  if (mcap === undefined) {
+    const seen = supplyAt.get(trade.mint, trade.loggedAt - 3600, trade.loggedAt) as
+      { supply: number } | undefined;
+    mcap = seen ? seen.supply * trade.price : null;
+    entryMcaps.set(trade.id, mcap);
+  }
+  return mcap;
+}
+
 let barAt = 0;
 let charts: Chart[] = [];
 
@@ -214,7 +232,7 @@ await new Promise<void>((resolve) => {
       stats: { RULE: stats(trades, "RULE"), RANDOM: stats(trades, "RANDOM") },
       progress: progress(trades, store.barsRun()),
       book: book(trades),
-      trades,
+      trades: trades.map((t) => ({ ...t, entryMcap: entryMcap(t) })),
     };
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(snapshot));
   })
