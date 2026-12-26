@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/solpulse/i18n";
 import { useTheme } from "@/lib/solpulse/theme";
 import { ConnectionsPanel } from "./connections";
 import { TipStylePicker } from "./tips";
-import { ConfirmDialog } from "./primitives";
+import { ConfirmDialog } from "./confirm";
 import { WalletMenu } from "./wallet-menu";
 
 export type NavTab = "live" | "office" | "shadow";
@@ -125,6 +125,7 @@ export function SideRail({
         ? createPortal(
             <ConfirmDialog
               open
+              kind="leave"
               title={`${t.disconnect} ${connected.wallet.name}?`}
               body={t.disconnectNote}
               confirmLabel={t.disconnect}

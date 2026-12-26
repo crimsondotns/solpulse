@@ -15,7 +15,8 @@ import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { usePaper } from "@/lib/solpulse/use-paper";
 import type { Group, Trade } from "@/swap/paper5m";
 import { VERDICT } from "@/swap/rule";
-import { ConfirmDialog, TokenAvatar, TokenLinks } from "./primitives";
+import { ConfirmDialog } from "./confirm";
+import { TokenAvatar, TokenLinks } from "./primitives";
 import { Sheet } from "./sheet";
 
 type By = "rule" | "random" | "mine";
@@ -545,6 +546,7 @@ function Detail({
           </button>
           <ConfirmDialog
             open={confirmClose}
+            kind="close"
             title={fill(t.closeTitle, { symbol: trade.symbol })}
             body={t.closeBody}
             confirmLabel={t.closeTrade}

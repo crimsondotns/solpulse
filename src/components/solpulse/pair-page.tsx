@@ -15,7 +15,7 @@ import { swapSolForMint } from "@/lib/solpulse/swap";
 import { useTheme } from "@/lib/solpulse/theme";
 import { addressFor, familyOf, useWallet } from "@/lib/solpulse/wallet";
 import { PairHeader } from "./pair-header";
-import { ConfirmDialog } from "./primitives";
+import { ConfirmDialog } from "./confirm";
 
 interface PairPageProps {
   token: LiveTokenSnapshot;
@@ -200,6 +200,7 @@ function OrderButton({ token, onSnipe }: PairPageProps) {
       {swapResult ? <p className="text-sm leading-6 text-mute">{tr(swapResult)}</p> : null}
       <ConfirmDialog
         open={confirm}
+        kind="buy"
         title={fill(liveSwap ? t.swapTitle : t.snipeTitle, { symbol: token.symbol })}
         body={
           liveSwap

@@ -1,5 +1,4 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { CircleArrowOutUpRight, Copy, ScanSearch } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { CHAINS, dexUrl, splitCoin, type ChainId } from "@/lib/solpulse/chains";
@@ -209,63 +208,6 @@ export function TokenLinks({ mint, pairUrl }: { mint: string; pairUrl?: string |
         <ScanSearch className="size-4" strokeWidth={1.5} />
       </OutboundLink>
     </span>
-  );
-}
-
-export function ConfirmDialog({
-  open,
-  title,
-  body,
-  confirmLabel,
-  onConfirm,
-  onCancel,
-}: {
-  open: boolean;
-  title: string;
-  body: string;
-  confirmLabel: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  const { t } = useI18n();
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onCancel]);
-
-  if (!open) return null;
-
-  // On the body: inside a sized container it would cover that container instead of the screen.
-  return createPortal(
-    <div
-      className="scrim fixed inset-0 z-50 flex items-center justify-center px-4"
-      onClick={onCancel}
-    >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-title"
-        aria-describedby="confirm-body"
-        className="dialog"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <h2 id="confirm-title">{title}</h2>
-        <p id="confirm-body">{body}</p>
-        <div className="dialog-actions">
-          <button type="button" className="btn-quiet" onClick={onCancel}>
-            {t.cancel}
-          </button>
-          <button type="button" className="btn-solid" onClick={onConfirm}>
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
   );
 }
 
