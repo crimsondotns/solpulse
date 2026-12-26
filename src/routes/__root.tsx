@@ -14,7 +14,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "SolPulse is a paper bench for Solana 1-minute momentum. It shows which rules would have entered. It never sends a trade.",
+          "SolPulse follows memecoins on Solana, BNB Chain, Base, Ethereum and Robinhood Chain in 5-minute bars, and paper trades them.",
       },
       { name: "theme-color", content: "#1E1D1D" },
     ],

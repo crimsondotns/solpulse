@@ -31,6 +31,8 @@ const EXACT: Record<string, string> = {
 
   "Connect a Solana wallet first.": "เชื่อมวอลเล็ต Solana ก่อน",
   "Swap failed.": "สวอปไม่สำเร็จ",
+  "User rejected the request.": "คุณกดปฏิเสธในวอลเล็ต",
+  "Failed to fetch": "ต่ออินเทอร์เน็ตหรือเซิร์ฟเวอร์ปลายทางไม่ได้",
 
   "Real swaps work on Solana only.": "สวอปจริงใช้ได้เฉพาะ Solana",
   "That mint is already SOL.": "เหรียญนี้คือ SOL อยู่แล้ว",
