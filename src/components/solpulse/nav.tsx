@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "@tanstack/react-router";
 import { Activity, Cat, Check, ChevronDown, PanelLeft, ScrollText, Settings, Wallet } from "lucide-react";
 import { disconnectWallet, useWallet } from "@/lib/solpulse/wallet";
 import { useI18n } from "@/lib/solpulse/i18n";
@@ -11,22 +12,24 @@ import { WalletMenu } from "./wallet-menu";
 
 export type NavTab = "live" | "office" | "shadow";
 
-const NAV_ITEMS: { id: NavTab; label: "pairs" | "office" | "paperLog"; icon: typeof Activity }[] = [
-  { id: "live", label: "pairs", icon: Activity },
-  { id: "office", label: "office", icon: Cat },
-  { id: "shadow", label: "paperLog", icon: ScrollText },
-];
+const NAV_ITEMS = [
+  { id: "live", to: "/", label: "pairs", icon: Activity },
+  { id: "office", to: "/office", label: "office", icon: Cat },
+  { id: "shadow", to: "/paper", label: "paperLog", icon: ScrollText },
+] as const;
+
+/** A coin's page belongs to the list of pairs. */
+export const tabOf = (pathname: string): NavTab =>
+  NAV_ITEMS.find(({ id, to }) => id !== "live" && pathname.startsWith(to))?.id ?? "live";
 
 interface RailProps {
   activeTab: NavTab;
-  onSelectTab: (tab: NavTab) => void;
   pairCount: number;
   openShadowCount: number;
 }
 
 export function SideRail({
   activeTab,
-  onSelectTab,
   pairCount,
   openShadowCount,
 }: RailProps) {
@@ -73,12 +76,12 @@ export function SideRail({
             item.id === "shadow" ? openShadowCount : item.id === "live" ? pairCount : null;
           const Icon = item.icon;
           return (
-            <button
+            <Link
               key={item.id}
-              type="button"
+              to={item.to}
+              aria-current={active ? "page" : undefined}
               data-tip={collapsed ? t[item.label] : undefined}
               data-tip-side="right"
-              onClick={() => onSelectTab(item.id)}
               className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm md:w-full ${
                 collapsed ? "md:justify-center md:px-2" : "justify-between"
               } ${active ? "bg-wash font-medium text-ink" : "text-mute hover:bg-wash hover:text-ink"}`}
@@ -88,7 +91,7 @@ export function SideRail({
                 <span className={collapsed ? "md:sr-only" : ""}>{t[item.label]}</span>
               </span>
               {count !== null && count > 0 ? <span className={`num text-xs text-mute ${collapsed ? "md:sr-only" : ""}`}>{count}</span> : null}
-            </button>
+            </Link>
           );
         })}
       </nav>

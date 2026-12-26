@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowUp } from "lucide-react";
+import { coinId, isChain, splitCoin } from "@/lib/solpulse/chains";
+import { shareWithTabs } from "@/lib/solpulse/tabs";
 import { useBench } from "@/lib/solpulse/store";
 import { loadDexFeed } from "@/lib/solpulse/feed";
 import { addressFor, useWallet, useWalletDiscovery } from "@/lib/solpulse/wallet";
 import { fill, LangProvider, useI18n } from "@/lib/solpulse/i18n";
 import { ThemeProvider } from "@/lib/solpulse/theme";
-import { SideRail, type NavTab } from "./nav";
+import { SideRail, tabOf } from "./nav";
 import { LiveFeed } from "./live-feed";
 import { PaperLog } from "./shadow-log";
 import { OfficeView } from "./office-view";
@@ -27,7 +30,15 @@ export function SolPulseApp() {
 
 function Bench() {
   const { t, tr } = useI18n();
-  const [tab, setTab] = useState<NavTab>("live");
+  const tab = useLocation({ select: ({ pathname }) => tabOf(pathname) });
+  const { chain, address } = useParams({ strict: false });
+  const pair = chain && address ? (isChain(chain) ? coinId(chain, address) : address) : null;
+  const navigate = useNavigate();
+  const openPair = useCallback(
+    (mint: string) =>
+      void navigate({ to: "/pair/$chain/$address", params: splitCoin(mint) }),
+    [navigate],
+  );
   const [notice, setNotice] = useState<string | null>(null);
 
   const tokens = useBench((state) => state.tokens);
@@ -37,6 +48,7 @@ function Bench() {
 
   useEffect(() => {
     void useBench.persist.rehydrate();
+    const stopSharing = shareWithTabs();
     const timer = window.setInterval(() => useBench.getState().tick(), 1000);
     const pull = () => {
       void loadDexFeed()
@@ -46,6 +58,7 @@ function Bench() {
     pull();
     const feed = window.setInterval(pull, 20_000);
     return () => {
+      stopSharing();
       window.clearInterval(timer);
       window.clearInterval(feed);
     };
@@ -61,25 +74,28 @@ function Bench() {
       if (window.localStorage.getItem("solpulse-notify") !== "on") return;
       if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
       try {
-        new Notification(fill(t.entered, { symbol: newest.symbol }), { body: tr(newest.reason) });
+        new Notification(fill(t.entered, { symbol: newest.symbol }), {
+          body: tr(newest.reason),
+          tag: newest.id, // two tabs show it once
+        });
       } catch {
         /* the browser refused the notice */
       }
     });
   }, [t, tr]);
 
-  useEffect(() => {
-    document.title = `SolPulse · ${t[TITLES[tab]]}`;
-  }, [tab, t]);
-
   const tokensByMint = useMemo(() => new Map(tokens.map((token) => [token.mint, token])), [tokens]);
+  const pairSymbol = pair ? tokensByMint.get(pair)?.symbol : undefined;
+  useEffect(() => {
+    document.title = `${pairSymbol ?? t[TITLES[tab]]} · SolPulse`;
+  }, [pairSymbol, tab, t]);
+
   const openShadowCount = trades.filter((trade) => trade.status === "OPEN").length;
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink md:flex-row">
       <SideRail
         activeTab={tab}
-        onSelectTab={setTab}
         pairCount={tokens.length}
         openShadowCount={openShadowCount}
       />
@@ -88,6 +104,9 @@ function Bench() {
           <LiveFeed
             tokens={tokens}
             events={events}
+            pair={pair}
+            onOpen={openPair}
+            onBack={() => void navigate({ to: "/" })}
             notice={notice}
             onSnipe={(mint) => {
               const wallet = useWallet.getState().current;
@@ -99,7 +118,7 @@ function Bench() {
         {tab === "office" ? <OfficeView /> : null}
         {tab === "shadow" ? (
           <div className="px-4 py-6 md:px-8">
-            <PaperLog trades={trades} tokensByMint={tokensByMint} onCloseTrade={(id) => useBench.getState().closeTrade(id)} />
+            <PaperLog trades={trades} tokensByMint={tokensByMint} onOpen={openPair} />
           </div>
         ) : null}
       </main>

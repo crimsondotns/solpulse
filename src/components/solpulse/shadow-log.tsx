@@ -1,22 +1,36 @@
-import { Fragment, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, CircleHelp, X } from "lucide-react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChartCandlestick,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  CircleX,
+  EllipsisVertical,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { LiveTokenSnapshot, ShadowTrade } from "@/lib/solpulse/types";
 import { combinedPnl, realizedPnl, unrealizedPnl } from "@/lib/solpulse/engine";
 import {
   deltaTone,
   formatPct,
   formatPrice,
-  formatSol,
+  formatCoin,
   formatUsd,
   formatUsdFull,
   toneClass,
 } from "@/lib/solpulse/format";
+import { chainOf } from "@/lib/solpulse/chains";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
+import { useBench } from "@/lib/solpulse/store";
 import { usePaper } from "@/lib/solpulse/use-paper";
 import type { Group, Trade } from "@/swap/paper5m";
 import { VERDICT } from "@/swap/rule";
 import { ConfirmDialog } from "./confirm";
-import { TokenAvatar, TokenLinks } from "./primitives";
+import { PairLink, TokenAvatar, TokenLinks } from "./primitives";
 import { Sheet } from "./sheet";
 
 type By = "rule" | "random" | "mine";
@@ -35,8 +49,9 @@ interface Row {
   mcap: number | null; // at entry
   open: boolean;
   status: string;
+  gap?: boolean; // the bot was off for part of this trade
   pct: number | null;
-  trade?: ShadowTrade; // only browser trades can be opened and closed by hand
+  trade?: ShadowTrade; // only browser trades can be opened, closed and deleted by hand
 }
 
 type SortKey = "symbol" | "by" | "at" | "price" | "mcap" | "status" | "pct";
@@ -60,7 +75,7 @@ function compare(a: Row, b: Row, sort: Sort | null): number {
 interface PaperLogProps {
   trades: ShadowTrade[];
   tokensByMint: Map<string, LiveTokenSnapshot>;
-  onCloseTrade: (id: string) => void;
+  onOpen: (mint: string) => void;
 }
 
 const BY: Record<Group, By> = { RULE: "rule", RANDOM: "random" };
@@ -68,7 +83,7 @@ const BY: Record<Group, By> = { RULE: "rule", RANDOM: "random" };
 const average = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 /** One log for every paper trade. The bot's score is never mixed with hand-made orders. */
-export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) {
+export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
   const { t, tr, lang } = useI18n();
   const copy = t.bot;
   const { live, state } = usePaper();
@@ -76,7 +91,9 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
   const [show, setShow] = useState<State>("all");
   const [sort, setSort] = useState<Sort | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [closingId, setClosingId] = useState<string | null>(null);
+  const [asked, setAsked] = useState<{ what: "close" | "remove"; row: Row } | null>(null);
+  const hidden = useBench((bench) => bench.hiddenTrades);
+  const { closeTrade, deleteTrade, hideBotTrade } = useBench.getState();
 
   // First press sorts, the second turns it around, the third goes back to the usual order.
   const pressSort = (key: SortKey) => {
@@ -105,7 +122,8 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
       const priced = !["untradable", "missed", "costly", "late"].includes(trade.status);
       const notes = [trade.source === "picked" ? copy.picked : "", trade.unsure ? copy.unsure : ""];
       return {
-        key: `bot-${trade.id}`,
+        // The time too: the bot counts from 1 again when it gets a new file.
+        key: `bot-${trade.id}-${trade.loggedAt}`,
         by: BY[trade.grp],
         mint: trade.mint,
         symbol: trade.symbol,
@@ -115,7 +133,8 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
         price: priced ? trade.price : null,
         mcap: priced ? (trade.entryMcap ?? null) : null,
         open: trade.status === "open",
-        status: botStatus[trade.status] + (trade.missedBars ? ` (${copy.gap})` : ""),
+        status: botStatus[trade.status],
+        gap: trade.missedBars > 0,
         pct: priced ? trade.markPct : null,
       };
     }),
@@ -131,7 +150,7 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
         symbol: trade.symbol,
         pairUrl: trade.pairUrl,
         note: trade.source === "snipe" ? t.snipe : trade.source === "test" ? t.test : undefined,
-        amount: `${trade.sizeSol.toFixed(2)} SOL`,
+        amount: `${trade.sizeSol} ${chainOf(trade.mint).coin}`,
         at: trade.openedAt,
         price: trade.entryPriceUsd,
         mcap: supply > 0 ? supply * trade.entryPriceUsd : null,
@@ -150,13 +169,21 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
   ];
 
   const shown = rows
-    .filter(
-      (row) => (!only || row.by === only) && (show === "all" || row.open === (show === "open")),
-    )
+    .filter((row) => {
+      if (only && row.by !== only) return false;
+      if (hidden.includes(row.key)) return false;
+      return show === "all" || row.open === (show === "open");
+    })
     .sort((a, b) => compare(a, b, sort));
 
   const done = trades.filter((trade) => trade.status === "CLOSED");
-  const realized = trades.reduce((sum, trade) => sum + realizedPnl(trade), 0);
+  // One sum for each coin: SOL and BNB do not add up.
+  const realized = new Map<string, number>();
+  for (const trade of trades) {
+    if (trade.remainingRatio === 1) continue;
+    const { coin } = chainOf(trade.mint);
+    realized.set(coin, (realized.get(coin) ?? 0) + realizedPnl(trade));
+  }
   const botCard = (grp: Group) => {
     const s = live?.stats[grp];
     return {
@@ -192,7 +219,11 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
         wins: done.filter((trade) => realizedPnl(trade) > 0).length,
         open: trades.length - done.length,
       }),
-      extra: fill(copy.realized, { sol: formatSol(realized, true) }),
+      extra: realized.size
+        ? fill(copy.realized, {
+            sum: [...realized].map(([coin, sum]) => formatCoin(sum, coin, true)).join(" · "),
+          })
+        : "",
     },
   ] as const;
 
@@ -340,6 +371,9 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
                       onClick={() => pressSort(key)}
                     />
                   ))}
+                  <th>
+                    <span className="sr-only">{copy.actions}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -402,31 +436,36 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
                             </button>
                           )}
                         </td>
-                        <td className="text-sm">{row.status}</td>
+                        <td className="text-sm">
+                          {row.status}
+                          {row.gap ? <span className="block text-mute">{copy.gap}</span> : null}
+                        </td>
                         <td
                           className={`text-right! text-sm font-medium tabular-nums ${toneClass(deltaTone(row.pct))}`}
                         >
                           {formatPct(row.pct, 1)}
                           {row.trade ? (
                             <span className="block font-normal">
-                              {formatSol(combinedPnl(row.trade, markOf(row.trade)), true)}
+                              {formatCoin(
+                                combinedPnl(row.trade, markOf(row.trade)),
+                                chainOf(row.mint).coin,
+                                true,
+                              )}
                             </span>
                           ) : null}
+                        </td>
+                        <td className="pl-0!">
+                          <RowMenu
+                            row={row}
+                            onOpen={tokensByMint.has(row.mint) ? onOpen : undefined}
+                            onAsk={(what) => setAsked({ what, row })}
+                          />
                         </td>
                       </tr>
                       {expanded && row.trade ? (
                         <tr>
-                          <td colSpan={7} className="wrap">
-                            <Detail
-                              trade={row.trade}
-                              mark={markOf(row.trade)}
-                              closing={closingId === row.key}
-                              onClose={() => {
-                                setClosingId(row.key);
-                                onCloseTrade(row.key);
-                                window.setTimeout(() => setClosingId(null), 250);
-                              }}
-                            />
+                          <td colSpan={8} className="wrap">
+                            <Detail trade={row.trade} mark={markOf(row.trade)} />
                           </td>
                         </tr>
                       ) : null}
@@ -438,7 +477,94 @@ export function PaperLog({ trades, tokensByMint, onCloseTrade }: PaperLogProps) 
           </Sheet>
         )}
       </div>
+      {asked ? (
+        <ConfirmDialog
+          open
+          kind={asked.what}
+          title={fill(asked.what === "close" ? t.closeTitle : copy.removeTitle, {
+            symbol: asked.row.symbol,
+          })}
+          body={
+            asked.what === "close"
+              ? t.closeBody
+              : asked.row.trade
+                ? copy.removeBody
+                : copy.removeBotBody
+          }
+          confirmLabel={asked.what === "close" ? t.closeTrade : copy.remove}
+          onCancel={() => setAsked(null)}
+          onConfirm={() => {
+            const { what, row } = asked;
+            if (what === "close") closeTrade(row.key);
+            else if (row.trade) deleteTrade(row.key);
+            else hideBotTrade(row.key);
+            setAsked(null);
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function RowMenu({
+  row,
+  onOpen,
+  onAsk,
+}: {
+  row: Row;
+  onOpen?: (mint: string) => void;
+  onAsk: (what: "close" | "remove") => void;
+}) {
+  const { t } = useI18n();
+  const copy = t.bot;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pending = useRef<"close" | "remove" | null>(null);
+  return (
+    <Menu.Root modal={false}>
+      <Menu.Trigger
+        ref={trigger}
+        className="ml-auto flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink data-[state=open]:bg-wash data-[state=open]:text-ink"
+        aria-label={`${copy.actions} ${row.symbol}`}
+      >
+        <EllipsisVertical className="size-4" strokeWidth={1.5} />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
+          className="wallet-menu min-w-48!"
+          align="end"
+          sideOffset={4}
+          collisionPadding={12}
+          onCloseAutoFocus={(event) => {
+            // The dialog opens only after the menu has handed focus back, or it would lose it.
+            const what = pending.current;
+            pending.current = null;
+            if (!what) return;
+            event.preventDefault();
+            trigger.current?.focus();
+            onAsk(what);
+          }}
+        >
+          {onOpen ? (
+            <Menu.Item asChild>
+              <PairLink mint={row.mint} onOpen={onOpen}>
+                <ChartCandlestick className="size-4" strokeWidth={1.5} aria-hidden />
+                {copy.openPair}
+              </PairLink>
+            </Menu.Item>
+          ) : null}
+          {row.trade && row.open ? (
+            <Menu.Item onSelect={() => (pending.current = "close")}>
+              <CircleX className="size-4" strokeWidth={1.5} aria-hidden />
+              {t.closePaper}
+            </Menu.Item>
+          ) : null}
+          <Menu.Item className="text-down" onSelect={() => (pending.current = "remove")}>
+            <Trash2 className="size-4" strokeWidth={1.5} aria-hidden />
+            {copy.remove}
+          </Menu.Item>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
@@ -468,21 +594,11 @@ function SortHead({
   );
 }
 
-function Detail({
-  trade,
-  mark,
-  closing,
-  onClose,
-}: {
-  trade: ShadowTrade;
-  mark: number | null;
-  closing: boolean;
-  onClose: () => void;
-}) {
+function Detail({ trade, mark }: { trade: ShadowTrade; mark: number | null }) {
   const { t, tr } = useI18n();
+  const { coin } = chainOf(trade.mint);
   const bag = unrealizedPnl(trade, mark);
   const recoverFill = trade.fills.find((fill) => fill.kind === "recover");
-  const [confirmClose, setConfirmClose] = useState(false);
   return (
     <div className="space-y-3 text-sm">
       {trade.costRecovered ? (
@@ -494,10 +610,10 @@ function Detail({
             <span className="mt-1 block text-mute">
               {recoverFill
                 ? fill(t.recoveredAt, {
-                    sol: trade.realizedSol.toFixed(4),
+                    sum: formatCoin(trade.realizedSol, coin),
                     price: formatPrice(recoverFill.priceUsd),
                   })
-                : fill(t.recovered, { sol: trade.realizedSol.toFixed(4) })}
+                : fill(t.recovered, { sum: formatCoin(trade.realizedSol, coin) })}
             </span>
           </p>
           <p>
@@ -507,7 +623,7 @@ function Detail({
               })}
             </span>
             <span className={`mt-1 block tabular-nums ${toneClass(deltaTone(bag))}`}>
-              {fill(t.markPnl, { price: formatPrice(mark), pnl: formatSol(bag, true) })}
+              {fill(t.markPnl, { price: formatPrice(mark), pnl: formatCoin(bag, coin, true) })}
             </span>
           </p>
         </>
@@ -534,30 +650,6 @@ function Detail({
       ) : (
         <p className="text-xs text-mute">{t.horizonNote}</p>
       )}
-      {trade.status === "OPEN" ? (
-        <>
-          <button
-            type="button"
-            disabled={closing}
-            onClick={() => setConfirmClose(true)}
-            className="btn-line disabled:opacity-50"
-          >
-            {closing ? t.closing : t.closePaper}
-          </button>
-          <ConfirmDialog
-            open={confirmClose}
-            kind="close"
-            title={fill(t.closeTitle, { symbol: trade.symbol })}
-            body={t.closeBody}
-            confirmLabel={t.closeTrade}
-            onCancel={() => setConfirmClose(false)}
-            onConfirm={() => {
-              setConfirmClose(false);
-              onClose();
-            }}
-          />
-        </>
-      ) : null}
     </div>
   );
 }

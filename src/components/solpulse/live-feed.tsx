@@ -1,11 +1,13 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
 import type { LiveTokenSnapshot, TriggerEvent } from "@/lib/solpulse/types";
 import { deltaTone, formatAge, formatCount, formatPct, formatPrice, formatUsd, toneClass } from "@/lib/solpulse/format";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
-import { CHAIN_IDS, CHAINS, splitCoin, type ChainId } from "@/lib/solpulse/chains";
-import { ChainIcon, CopyMintButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
+import { CHAIN_IDS, CHAINS, dexUrl, splitCoin, type ChainId } from "@/lib/solpulse/chains";
+import { ChainIcon, CopyMintButton, OutboundLink, PairLink, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
+import { limitsOf, loadFilter, passes, saveFilter, type PairFilter } from "@/lib/solpulse/pair-filter";
+import { PairFilterButton } from "./pair-filter";
 import { PairPage } from "./pair-page";
 import { Sheet } from "./sheet";
 
@@ -22,6 +24,9 @@ type SortKey =
 interface LiveFeedProps {
   tokens: LiveTokenSnapshot[];
   events: TriggerEvent[];
+  pair: string | null; // the coin whose page is open
+  onOpen: (mint: string) => void;
+  onBack: () => void;
   notice: string | null;
   onSnipe: (mint: string) => void;
 }
@@ -31,6 +36,9 @@ export function LiveFeed(props: LiveFeedProps) {
   const {
     tokens,
     events,
+    pair,
+    onOpen,
+    onBack,
     notice,
     onSnipe,
   } = props;
@@ -39,8 +47,14 @@ export function LiveFeed(props: LiveFeedProps) {
   const [focused, setFocused] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("liquidityUsd");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
-  const [picked, setPicked] = useState<string | null>(null);
   const [chain, setChain] = useState<ChainId | null>(null);
+  const [filter, setFilter] = useState<PairFilter>({});
+  // After the first draw, which has to match the page the server sent.
+  useEffect(() => setFilter(loadFilter()), []);
+  const changeFilter = (next: PairFilter) => {
+    setFilter(next);
+    saveFilter(next);
+  };
   const searchRef = useRef<HTMLInputElement | null>(null);
   const prevPrices = useRef<Map<string, number>>(new Map());
   const [flash, setFlash] = useState<Record<string, "up" | "down">>({});
@@ -84,9 +98,11 @@ export function LiveFeed(props: LiveFeedProps) {
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const limits = limitsOf(filter);
     const filtered = tokens.filter(
       (token) =>
         (!chain || splitCoin(token.mint).chain === chain) &&
+        passes(token, limits) &&
         (!q ||
           token.symbol.toLowerCase().includes(q) ||
           token.name.toLowerCase().includes(q) ||
@@ -98,7 +114,9 @@ export function LiveFeed(props: LiveFeedProps) {
       const bv = typeof b[sortKey] === "number" ? b[sortKey] : -999999;
       return (av - bv) * dir;
     });
-  }, [tokens, query, chain, sortKey, sortDir]);
+  }, [tokens, query, chain, filter, sortKey, sortDir]);
+
+  const filtering = limitsOf(filter).length > 0;
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) setSortDir((dir) => (dir === "desc" ? "asc" : "desc"));
@@ -111,7 +129,23 @@ export function LiveFeed(props: LiveFeedProps) {
   const SortIcon = sortDir === "desc" ? ArrowDown : ArrowUp;
   const feedLive = useBench((state) => state.feedLive);
   const feedError = useBench((state) => state.feedError);
-  const opened = picked ? (tokens.find((token) => token.mint === picked) ?? null) : null;
+  // Before the first answer the list holds made-up coins.
+  const listed = pair && feedLive ? tokens.find((token) => token.mint === pair) : undefined;
+  // A coin can leave the list while its page is open: the page stays, with the last numbers.
+  const last = useRef(listed);
+  if (listed) last.current = listed;
+  const opened = last.current?.mint === pair ? last.current : undefined;
+
+  // Coming back to the list finds it where it was left.
+  const top = useRef(0);
+  useLayoutEffect(() => {
+    const sheet = document.querySelector(".sheet.tape");
+    if (pair || !sheet) return;
+    sheet.scrollTop = top.current;
+    const keep = () => void (top.current = sheet.scrollTop);
+    sheet.addEventListener("scroll", keep, { passive: true });
+    return () => sheet.removeEventListener("scroll", keep);
+  }, [pair]);
 
   if (opened)
     return (
@@ -119,9 +153,22 @@ export function LiveFeed(props: LiveFeedProps) {
         token={opened}
         event={events.find((item) => item.mint === opened.mint) ?? null}
         notice={notice}
-        onBack={() => setPicked(null)}
+        onBack={onBack}
         onSnipe={() => onSnipe(opened.mint)}
       />
+    );
+
+  if (pair)
+    return (
+      <div className="px-4 py-6 md:px-8">
+        <h1 className="text-xl font-medium">{feedLive ? t.pairGone : feedError ? tr("DEX Screener did not answer.") : t.pairLoading}</h1>
+        {feedLive || feedError ? (
+          <p className="mt-3 flex gap-4 text-sm">
+            <button type="button" onClick={onBack} className="underline underline-offset-4">{t.pairs}</button>
+            <OutboundLink href={dexUrl(pair)} className="underline underline-offset-4">DEX Screener</OutboundLink>
+          </p>
+        ) : null}
+      </div>
     );
 
   return (
@@ -146,24 +193,27 @@ export function LiveFeed(props: LiveFeedProps) {
               </button>
             ))}
           </div>
-          <div className="composer flex h-9 items-center gap-2 px-4 min-[90rem]:w-72 min-[90rem]:shrink-0">
-            <Search className="size-4 shrink-0 text-mute" strokeWidth={1.5} />
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              placeholder={t.searchPlaceholder}
-              className="h-full min-w-0 flex-1 bg-transparent text-base leading-6 outline-none placeholder:text-mute"
-            />
-            {query ? (
-              <button type="button" aria-label={t.clearSearch} onClick={() => setQuery("")} className="text-mute">
-                <X className="size-4" strokeWidth={1.5} />
-              </button>
-            ) : !focused ? (
-              <kbd className="num hidden text-xs text-mute sm:inline">/</kbd>
-            ) : null}
+          <div className="flex items-center gap-2 min-[90rem]:shrink-0">
+            <div className="composer flex h-9 min-w-0 flex-1 items-center gap-2 px-4 min-[90rem]:w-64 min-[90rem]:flex-none">
+              <Search className="size-4 shrink-0 text-mute" strokeWidth={1.5} />
+              <input
+                ref={searchRef}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                placeholder={t.searchPlaceholder}
+                className="h-full min-w-0 flex-1 bg-transparent text-base leading-6 outline-none placeholder:text-mute"
+              />
+              {query ? (
+                <button type="button" aria-label={t.clearSearch} onClick={() => setQuery("")} className="text-mute">
+                  <X className="size-4" strokeWidth={1.5} />
+                </button>
+              ) : !focused ? (
+                <kbd className="num hidden text-xs text-mute sm:inline">/</kbd>
+              ) : null}
+            </div>
+            <PairFilterButton filter={filter} onChange={changeFilter} shown={rows.length} total={tokens.length} />
           </div>
         </div>
       </div>
@@ -199,9 +249,9 @@ export function LiveFeed(props: LiveFeedProps) {
               {rows.length === 0 ? (
                 <div className="tape-row" role="row">
                   <div className="tape-empty" role="cell">
-                    {query ? fill(t.noMatch, { query }) : t.noPairs}{" "}
-                    {query ? (
-                      <button type="button" onClick={() => setQuery("")} className="text-ink underline underline-offset-4">
+                    {query ? fill(t.noMatch, { query }) : filtering ? t.filter.none : t.noPairs}{" "}
+                    {query || filtering ? (
+                      <button type="button" onClick={() => (query ? setQuery("") : changeFilter({}))} className="text-ink underline underline-offset-4">
                         {t.clear}
                       </button>
                     ) : null}
@@ -215,7 +265,7 @@ export function LiveFeed(props: LiveFeedProps) {
                     token={token}
                     flash={flash[token.mint]}
                     signal={recentSignals.has(token.mint)}
-                    onSelect={setPicked}
+                    onOpen={onOpen}
                   />
                 ))
               )}
@@ -320,30 +370,32 @@ const TokenRow = memo(function TokenRow({
   token,
   flash,
   signal,
-  onSelect,
+  onOpen,
 }: {
   rank: number;
   token: LiveTokenSnapshot;
   flash?: "up" | "down";
   signal: boolean;
-  onSelect: (mint: string) => void;
+  onOpen: (mint: string) => void;
 }) {
   const { t, lang } = useI18n();
   const live = token.warmedUp && !token.unreliable;
   const status = tokenStatus(token, signal);
   return (
-    <div role="row" onClick={() => onSelect(token.mint)} className="tape-row group cursor-pointer">
+    <div role="row" className="tape-row group">
+      {/* Behind the whole row, so any part of it can be opened in a new tab. */}
+      <PairLink mint={token.mint} onOpen={onOpen} className="tape-open" tabIndex={-1} aria-hidden="true" />
       <div className="tape-pair" role="cell">
         <span className="shrink-0 text-xs tabular-nums text-mute">#{rank}</span>
         <TokenAvatar symbol={token.symbol} mint={token.mint} />
         <div className="min-w-0 flex-1 overflow-hidden">
           <p className="flex min-w-0 items-center gap-1 font-medium">
-            <span className="truncate" data-tip={token.symbol}>{token.symbol}</span>
+            <PairLink mint={token.mint} onOpen={onOpen} className="truncate" data-tip={token.symbol}>{token.symbol}</PairLink>
             {status === "signal" ? <span className="shrink-0 font-normal text-up">{t.signal}</span> : null}
             {status === "warming" ? <span className="shrink-0 font-normal text-warn">{t.warming}</span> : null}
           </p>
           <p className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-xs text-mute" data-tip={token.name}>{token.name}</span>
+            <PairLink mint={token.mint} onOpen={onOpen} className="truncate text-xs text-mute" tabIndex={-1} data-tip={token.name}>{token.name}</PairLink>
             <PairSocials socials={token.socials} />
           </p>
         </div>

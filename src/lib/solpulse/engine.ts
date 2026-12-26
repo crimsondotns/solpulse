@@ -8,7 +8,7 @@ import type {
   TriggerEvent,
   DexRow,
 } from "./types";
-import { dexUrl } from "./chains";
+import { dexUrl, chainOf } from "./chains";
 import { HORIZONS, LATENCY_PENALTY_BPS } from "./types";
 
 export interface TokenSpec {
@@ -404,9 +404,33 @@ function rejectionReason(profile: ClientProfile, token: LiveTokenSnapshot, trade
   const day = startOfLocalDay(now);
   const dayPnl = trades
     .filter((trade) => trade.profileId === profile.id && trade.closedAt !== null && trade.closedAt >= day)
-    .reduce((sum, trade) => sum + realizedPnl(trade), 0);
+    .reduce((sum, trade) => sum + realizedPnl(trade) * worthInSol(trade.mint, profile), 0);
   if (dayPnl <= -profile.dailyLossLimitSol) return "Daily loss limit reached";
   return null;
+}
+
+/** What an order on this coin's chain is paid with. */
+function orderSize(mint: string, profile: ClientProfile): number {
+  const { coin, paperSize } = chainOf(mint);
+  return coin === "SOL" ? profile.tradeSizeSol : paperSize;
+}
+
+/** The daily loss limit is in SOL; an order counts the same on every chain. */
+function worthInSol(mint: string, profile: ClientProfile): number {
+  return profile.tradeSizeSol / orderSize(mint, profile);
+}
+
+/** Orders on other chains used to be saved in SOL. The same trade, at the size of its own chain. */
+export function inChainCoin(trade: ShadowTrade): ShadowTrade {
+  const { coin, paperSize } = chainOf(trade.mint);
+  if (coin === "SOL" || !(trade.sizeSol > 0)) return trade;
+  const scale = paperSize / trade.sizeSol;
+  return {
+    ...trade,
+    sizeSol: paperSize,
+    realizedSol: trade.realizedSol * scale,
+    fills: trade.fills.map((fill) => ({ ...fill, solAmount: fill.solAmount * scale })),
+  };
 }
 
 function openTrade(
@@ -417,12 +441,13 @@ function openTrade(
 ): ShadowTrade {
   const slip = modeledSlippage(token.liquidityUsd);
   const entry = token.priceUsd * (1 + slip / 100);
+  const size = orderSize(token.mint, profile);
   const fill: ShadowFill = {
     id: id("fill"),
     tradeId: "",
     kind: "entry",
     ratioSold: 0,
-    solAmount: profile.tradeSizeSol,
+    solAmount: size,
     priceUsd: entry,
     ts: now,
     note: `Paper entry · slip ${slip.toFixed(2)}% includes ${LATENCY_PENALTY_BPS} bps latency`,
@@ -434,7 +459,7 @@ function openTrade(
     mint: token.mint,
     symbol: token.symbol,
     status: "OPEN",
-    sizeSol: profile.tradeSizeSol,
+    sizeSol: size,
     remainingRatio: 1,
     entryPriceUsd: entry,
     entrySlippagePct: slip,

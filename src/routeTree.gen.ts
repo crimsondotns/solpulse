@@ -9,50 +9,133 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as AppOfficeRouteImport } from './routes/_app.office'
+import { Route as AppPaperRouteImport } from './routes/_app.paper'
+import { Route as AppPairChainAddressRouteImport } from './routes/_app.pair.$chain.$address'
 
-const IndexRoute = IndexRouteImport.update({
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOfficeRoute = AppOfficeRouteImport.update({
+  id: '/office',
+  path: '/office',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPaperRoute = AppPaperRouteImport.update({
+  id: '/paper',
+  path: '/paper',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPairChainAddressRoute = AppPairChainAddressRouteImport.update({
+  id: '/pair/$chain/$address',
+  path: '/pair/$chain/$address',
+  getParentRoute: () => AppRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof AppIndexRoute
+  '/office': typeof AppOfficeRoute
+  '/paper': typeof AppPaperRoute
+  '/pair/$chain/$address': typeof AppPairChainAddressRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/office': typeof AppOfficeRoute
+  '/paper': typeof AppPaperRoute
+  '/': typeof AppIndexRoute
+  '/pair/$chain/$address': typeof AppPairChainAddressRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/_app/office': typeof AppOfficeRoute
+  '/_app/paper': typeof AppPaperRoute
+  '/_app/': typeof AppIndexRoute
+  '/_app/pair/$chain/$address': typeof AppPairChainAddressRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/office' | '/paper' | '/pair/$chain/$address'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/office' | '/paper' | '/' | '/pair/$chain/$address'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/_app/office'
+    | '/_app/paper'
+    | '/_app/'
+    | '/_app/pair/$chain/$address'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/': {
+      id: '/_app/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/office': {
+      id: '/_app/office'
+      path: '/office'
+      fullPath: '/office'
+      preLoaderRoute: typeof AppOfficeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/paper': {
+      id: '/_app/paper'
+      path: '/paper'
+      fullPath: '/paper'
+      preLoaderRoute: typeof AppPaperRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/pair/$chain/$address': {
+      id: '/_app/pair/$chain/$address'
+      path: '/pair/$chain/$address'
+      fullPath: '/pair/$chain/$address'
+      preLoaderRoute: typeof AppPairChainAddressRouteImport
+      parentRoute: typeof AppRoute
     }
   }
 }
 
+interface AppRouteChildren {
+  AppOfficeRoute: typeof AppOfficeRoute
+  AppPaperRoute: typeof AppPaperRoute
+  AppIndexRoute: typeof AppIndexRoute
+  AppPairChainAddressRoute: typeof AppPairChainAddressRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppOfficeRoute: AppOfficeRoute,
+  AppPaperRoute: AppPaperRoute,
+  AppIndexRoute: AppIndexRoute,
+  AppPairChainAddressRoute: AppPairChainAddressRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -83,7 +83,7 @@ export interface ShadowTrade {
   mint: string;
   symbol: string;
   status: "OPEN" | "CLOSED";
-  sizeSol: number;
+  sizeSol: number; // like every "Sol" amount of a trade: in the coin of its chain (chains.ts)
   remainingRatio: number;
   entryPriceUsd: number;
   entrySlippagePct: number;

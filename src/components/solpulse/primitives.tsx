@@ -1,7 +1,7 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { CircleArrowOutUpRight, Copy, ScanSearch } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
-import { CHAINS, dexUrl, splitCoin, type ChainId } from "@/lib/solpulse/chains";
+import { CHAINS, dexUrl, splitCoin, type ChainId, pairPath } from "@/lib/solpulse/chains";
 import type { TokenSocial } from "@/lib/solpulse/types";
 
 export function ReticleMark({ size = 22 }: { size?: number }) {
@@ -176,6 +176,23 @@ export function CopyMintButton({ mint }: { mint: string }) {
       <Copy className="size-4" strokeWidth={1.5} />
     </button>
   );
+}
+
+/** A real link, so the browser can open it in a new tab; a plain click stays in this one. */
+export function PairLink({
+  mint,
+  onOpen,
+  ...rest
+}: Omit<ComponentProps<"a">, "href" | "onClick"> & {
+  mint: string;
+  onOpen: (mint: string) => void;
+}) {
+  const open = (event: MouseEvent) => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onOpen(mint);
+  };
+  return <a {...rest} href={pairPath(mint)} draggable={false} onClick={open} />;
 }
 
 export function OutboundLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {

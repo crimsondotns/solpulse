@@ -43,10 +43,11 @@ export function formatPct(n: number | null | undefined, digits = 2): string {
   return `${sign}${abs.toFixed(digits)}%`;
 }
 
-export function formatSol(n: number | null | undefined, signed = false): string {
-  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
+/** An amount of a chain's own coin. The dearer ones get one more digit. */
+export function formatCoin(n: number, coin: string, signed = false): string {
+  if (!Number.isFinite(n)) return "—";
   const sign = signed && n > 0 ? "+" : "";
-  return `${sign}${n.toFixed(4)} SOL`;
+  return `${sign}${n.toFixed(coin === "SOL" ? 4 : 5)} ${coin}`;
 }
 
 const AGE_UNITS = {
