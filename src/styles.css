@@ -107,7 +107,6 @@ button:active:not(:disabled),
   opacity: 0.92;
 }
 
-.frost,
 .frost-panel,
 .composer,
 .btn-line {
@@ -1557,32 +1556,6 @@ body:has(.glass.telegram) .dialog.settings {
   }
 }
 
-.toast-in {
-  animation: toast-in 150ms ease-out;
-}
-
-.toast-out {
-  animation: toast-out 150ms ease-out forwards;
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes toast-out {
-  to {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
 .tick-up {
   animation: tick-up 450ms ease-out;
 }
@@ -1633,8 +1606,6 @@ body:has(.glass.telegram) .dialog.settings {
   }
 
   .panel-in,
-  .toast-in,
-  .toast-out,
   .tick-up,
   .tick-down,
   .switch::after,

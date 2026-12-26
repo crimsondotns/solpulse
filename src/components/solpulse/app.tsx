@@ -13,7 +13,6 @@ import { SideRail, tabOf } from "./nav";
 import { LiveFeed } from "./live-feed";
 import { PaperLog } from "./shadow-log";
 import { OfficeView } from "./office-view";
-import { CopiedToast } from "./primitives";
 import { Tips } from "./tips";
 import { WalletPicker } from "./wallet-picker";
 
@@ -124,7 +123,6 @@ function Bench() {
           <PaperLog trades={trades} tokensByMint={tokensByMint} onOpen={openPair} />
         ) : null}
       </main>
-      <CopiedToast />
       <Tips />
       <WalletPicker />
       <BackToTop />

@@ -1,5 +1,4 @@
-import { useEffect, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { CircleArrowOutUpRight, Copy, ScanSearch } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { CHAINS, dexUrl, splitCoin, type ChainId, pairPath } from "@/lib/solpulse/chains";
@@ -101,56 +100,6 @@ export function TokenAvatar({
   );
 }
 
-const toastListeners = new Set<(visible: boolean) => void>();
-let toastHideTimer = 0;
-let toastClearTimer = 0;
-
-function showCopiedToast() {
-  window.clearTimeout(toastHideTimer);
-  window.clearTimeout(toastClearTimer);
-  toastListeners.forEach((listener) => listener(true));
-  toastHideTimer = window.setTimeout(() => {
-    toastListeners.forEach((listener) => listener(false));
-  }, 1400);
-}
-
-export function CopiedToast() {
-  const { t } = useI18n();
-  const [visible, setVisible] = useState(false);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    const onChange = (next: boolean) => {
-      window.clearTimeout(toastClearTimer);
-      if (next) {
-        setMounted(true);
-        setVisible(true);
-        return;
-      }
-      setVisible(false);
-      toastClearTimer = window.setTimeout(() => setMounted(false), 180);
-    };
-    toastListeners.add(onChange);
-    return () => {
-      toastListeners.delete(onChange);
-    };
-  }, []);
-
-  if (!mounted) return null;
-
-  return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-[110] flex justify-center px-4">
-      <p
-        className={`toast frost rounded-full px-4 py-2 text-sm text-ink ${visible ? "toast-in" : "toast-out"}`}
-        role="status"
-      >
-        {t.copied}
-      </p>
-    </div>,
-    topLayer(),
-  );
-}
-
 export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
@@ -162,18 +111,17 @@ export async function copyText(text: string) {
     document.execCommand("copy");
     area.remove();
   }
-  showCopiedToast();
 }
 
-export function CopyMintButton({ mint }: { mint: string }) {
+export function CopyAddressButton({ mint }: { mint: string }) {
   const { t } = useI18n();
   return (
     <button
       type="button"
       onClick={(event) => event.stopPropagation()}
       className="inline-flex size-9 items-center justify-center rounded-full text-mute hover:bg-wash hover:text-ink"
-      aria-label={t.copyMint}
-      data-tip={t.copyMint}
+      aria-label={t.copyAddress}
+      data-tip={t.copyAddress}
       data-copy={splitCoin(mint).address}
     >
       <Copy className="size-4" strokeWidth={1.5} />

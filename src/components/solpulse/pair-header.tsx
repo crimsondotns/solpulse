@@ -111,8 +111,8 @@ function LinkIcons({ token, size }: { token: LiveTokenSnapshot; size: string }) 
       <button
         type="button"
         data-copy={address}
-        aria-label={t.copyMint}
-        data-tip={t.copyMint}
+        aria-label={t.copyAddress}
+        data-tip={t.copyAddress}
         className={look}
       >
         <Copy className={glyph} strokeWidth={1.5} />

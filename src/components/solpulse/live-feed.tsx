@@ -5,7 +5,7 @@ import { deltaTone, formatAge, formatCount, formatPct, formatPrice, formatUsd, t
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
 import { CHAIN_IDS, CHAINS, dexUrl, splitCoin, type ChainId } from "@/lib/solpulse/chains";
-import { ChainIcon, CopyMintButton, OutboundLink, PairLink, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
+import { ChainIcon, CopyAddressButton, OutboundLink, PairLink, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
 import { limitsOf, loadFilter, passes, saveFilter, type PairFilter } from "@/lib/solpulse/pair-filter";
 import { PairFilterButton } from "./pair-filter";
 import { PairPage } from "./pair-page";
@@ -399,7 +399,7 @@ const TokenRow = memo(function TokenRow({
           </p>
         </div>
         <span className={`inline-flex size-9 shrink-0 items-center justify-center ${"opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
-          <CopyMintButton mint={token.mint} />
+          <CopyAddressButton mint={token.mint} />
         </span>
       </div>
       <div className={`tape-num font-medium ${live ? toneClass(deltaTone(token.change1mPct)) : "text-mute"}`} role="cell">

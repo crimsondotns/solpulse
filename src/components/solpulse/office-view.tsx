@@ -9,7 +9,7 @@ import { OfficeRoom } from "./office-room";
 import { ROUND_SEC, useClock, type Staff } from "./office-round";
 import { officeCss } from "./office-style";
 import { formatPct, formatPrice, formatUsd } from "@/lib/solpulse/format";
-import { CopyMintButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
+import { CopyAddressButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
 
 const CARDS = "solpulse-office-cards";
 /** How long a coin that was picked by hand stays, in seconds. Then the cats go on with their rounds. */
@@ -257,7 +257,7 @@ function CoinHeader({ chart }: { chart: rule.Chart & { profile: Profile } }) {
         </div>
         <span className="flex items-center gap-1">
           <PairSocials socials={p.socials} />
-          <CopyMintButton mint={chart.mint} />
+          <CopyAddressButton mint={chart.mint} />
           <TokenLinks mint={chart.mint} />
         </span>
         <p className="ml-auto text-right">
