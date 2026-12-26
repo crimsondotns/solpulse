@@ -5,8 +5,9 @@ import { closeTradeById, createBench, paperSnipe } from "../src/lib/solpulse/eng
 import { newSteps } from "../src/lib/solpulse/order-alerts";
 import type { LiveTokenSnapshot } from "../src/lib/solpulse/types";
 import { answerOrder } from "../src/notify/alert-settings";
-import { orderText, readStep, type OrderStep } from "../src/notify/order-alert";
+import { orderNews, readStep, type OrderStep } from "../src/notify/order-alert";
 import { PaperAlerts } from "../src/notify/paper-alerts";
+import { caption, plain } from "../src/notify/trade-card";
 
 const token = {
   mint: "bsc:0xabc",
@@ -31,26 +32,39 @@ const sale = newSteps(sold.trades, bought.trades);
 const setup = (settings = { token: "SECRET", chatId: "42", topicId: "" }) => {
   const sent: string[] = [];
   const request = (async (_: string, init: RequestInit) => {
-    sent.push(JSON.parse(String(init.body)).text);
+    sent.push(String((init.body as FormData).get("caption")));
     return { json: async () => ({ ok: true }) };
   }) as unknown as typeof fetch;
-  return { sent, alerts: new PaperAlerts(settings, () => {}, request) };
+  return {
+    sent,
+    alerts: new PaperAlerts(
+      settings,
+      () => {},
+      request,
+      undefined,
+      undefined,
+      async () => Buffer.from("PNG"),
+    ),
+  };
 };
 
 describe("alerts for manual paper orders", () => {
   it("says what the user bought and sold, in the coin of the chain", () => {
     expect(buy).toHaveLength(1);
-    expect(orderText(buy[0])).toContain("ซื้อ CAT (คุณสั่งเอง · เทรดจำลอง)");
-    expect(orderText(buy[0])).toContain("$100 (0.25000 BNB)");
-    expect(orderText(buy[0])).toContain("https://dexscreener.com/bsc/0xabc");
+    const bought = plain(orderNews(buy[0], "th"), "th");
+    expect(bought).toContain("คุณซื้อ CAT");
+    expect(bought).toContain("0.25000 BNB");
+    expect(bought).toContain("https://dexscreener.com/bsc/0xabc");
     expect(sale).toHaveLength(1);
     expect(sale[0].pct).toBeLessThan(-20);
-    expect(orderText(sale[0])).toMatch(/🔴 ขาย CAT[^]*\(-\$2\d\.\d\d\)[^]*เหตุผล: ปิดเอง/);
+    const text = plain(orderNews(sale[0], "th"), "th");
+    expect(text).toMatch(/คุณขาย CAT -2\d\.\d%/);
+    expect(text).toMatch(/ปิดเอง[^]*-\$2\d\.\d\d/);
   });
 
   it("names the part that was sold", () => {
     const part = { ...sale[0], kind: "recover", soldPct: 90, pct: 95 } as OrderStep;
-    expect(orderText(part)).toContain("🟡 ขาย CAT 90%");
+    expect(caption(orderNews(part, "th"), "th")).toContain("คุณขาย 90% CAT +95.0%");
   });
 
   it("is silent when nothing was traded, on a deletion and about old orders", () => {

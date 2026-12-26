@@ -24,8 +24,8 @@ const MAX_BODY = 4_096;
 /** Null when nothing was ever saved from the settings page. */
 export function loadSettings(file: string): AlertSettings | null {
   if (!fs.existsSync(file)) return null;
-  const { token = "", chatId = "", topicId = "" } = JSON.parse(fs.readFileSync(file, "utf8"));
-  return { token, chatId, topicId };
+  const { token = "", chatId = "", topicId = "", lang } = JSON.parse(fs.readFileSync(file, "utf8"));
+  return { token, chatId, topicId, ...(lang && { lang }) };
 }
 
 function saveSettings(file: string, settings: AlertSettings): void {
@@ -41,7 +41,7 @@ export function readForm(form: unknown, saved: AlertSettings): AlertSettings | A
   const token = text("token") || saved.token;
   const chat = text("chat");
   if (!SHAPE.token.test(token)) return "token";
-  return SHAPE.chat.test(chat) ? { token, ...splitChat(chat) } : "chat";
+  return SHAPE.chat.test(chat) ? { ...saved, token, ...splitChat(chat) } : "chat";
 }
 
 const isLocal = (host: string) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
@@ -77,7 +77,10 @@ export async function answerOrder(
   reply(204);
 }
 
-/** GET shows the settings, POST saves them and sends a test message, DELETE forgets them. */
+/**
+ * GET shows the settings, POST saves them and sends a test message, DELETE forgets them. PUT is the
+ * page saying which language the app is in.
+ */
 export async function answerSettings(
   req: IncomingMessage,
   res: ServerResponse,
@@ -99,8 +102,17 @@ export async function answerSettings(
     saveSettings(file, next);
     alerts.use(next);
     await alerts.test();
+  } else if (req.method === "PUT") {
+    if (!req.headers["content-type"]?.startsWith("application/json")) return reply(415, {});
+    const { lang } = ((await readJson(req).catch(() => null)) ?? {}) as { lang?: unknown };
+    if (lang !== "en" && lang !== "th") return reply(400, {});
+    if (lang !== alerts.settings.lang) {
+      alerts.settings = { ...alerts.settings, lang };
+      // Settings that come from the environment are not copied into a file for this.
+      if (fs.existsSync(file)) saveSettings(file, alerts.settings);
+    }
   } else if (req.method === "DELETE") {
-    const none = { token: "", chatId: "", topicId: "" };
+    const none = { ...alerts.settings, token: "", chatId: "", topicId: "" };
     saveSettings(file, none);
     alerts.use(none);
   } else if (req.method !== "GET") return reply(405, {});

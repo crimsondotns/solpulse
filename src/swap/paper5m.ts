@@ -150,8 +150,8 @@ export class PaperTrader {
     private readonly log: (msg: string) => void = console.log,
     private readonly clock: () => number = () => Math.floor(Date.now() / 1000),
     private readonly random: () => number = Math.random,
-    /** Told about each trade once it is stored, both when it opens and when it closes. */
-    private readonly onTrade: (t: Trade) => void = () => {},
+    /** Told about each trade once it is stored, with the coin's price when it was sold. */
+    private readonly onTrade: (t: Trade, soldAt: number | null) => void = () => {},
   ) {}
 
   /** Buys every coin that signalled on the bar that ended at `barEnd`. */
@@ -220,7 +220,7 @@ export class PaperTrader {
       status,
     });
     this.log(`[paper] ${grp} ${status === "open" ? "buy" : status} ${r.mint} ${r.symbol}`);
-    if (status === "open") this.onTrade(added);
+    if (status === "open") this.onTrade(added, null);
     return status === "open";
   }
 
@@ -266,7 +266,8 @@ export class PaperTrader {
       });
       if (why) {
         this.log(`[paper] ${t.grp} sell ${t.symbol} ${markPct.toFixed(1)}% (${why})`);
-        this.onTrade({ ...t, markPct, status: why, closedAt: now });
+        const soldAt = why === "rug" ? null : t.price * (1 + move / 100);
+        this.onTrade({ ...t, markPct, status: why, closedAt: now }, soldAt);
       }
     }
     if (unanswered) this.log(`[paper] ${unanswered} of ${due.length} sell quotes unanswered`);

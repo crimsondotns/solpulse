@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowUp } from "lucide-react";
 import { coinId, isChain, splitCoin } from "@/lib/solpulse/chains";
-import { reportOrders } from "@/lib/solpulse/order-alerts";
+import { reportOrders, tellLanguage } from "@/lib/solpulse/order-alerts";
 import { shareWithTabs } from "@/lib/solpulse/tabs";
 import { useBench } from "@/lib/solpulse/store";
 import { loadDexFeed } from "@/lib/solpulse/feed";
@@ -30,7 +30,7 @@ export function SolPulseApp() {
 }
 
 function Bench() {
-  const { t, tr } = useI18n();
+  const { t, tr, lang } = useI18n();
   const tab = useLocation({ select: ({ pathname }) => tabOf(pathname) });
   const { chain, address } = useParams({ strict: false });
   const pair = chain && address ? (isChain(chain) ? coinId(chain, address) : address) : null;
@@ -46,6 +46,7 @@ function Bench() {
   const trades = useBench((state) => state.trades);
   const events = useBench((state) => state.events);
   useWalletDiscovery();
+  useEffect(tellLanguage, [lang]);
 
   useEffect(() => {
     void useBench.persist.rehydrate();

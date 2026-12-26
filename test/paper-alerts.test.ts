@@ -5,11 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { answerSettings, loadSettings, readForm } from "../src/notify/alert-settings.js";
-import { alertText, PaperAlerts } from "../src/notify/paper-alerts.js";
+import { botNews, PaperAlerts } from "../src/notify/paper-alerts.js";
+import { SentLog } from "../src/notify/sent-log.js";
+import { caption, cardSvg, plain } from "../src/notify/trade-card.js";
 import type { Trade } from "../src/swap/paper5m.js";
 
 const trade = (more: Partial<Trade> = {}) =>
   ({
+    id: 1,
     grp: "RULE",
     mint: "MINT",
     symbol: "CAT",
@@ -22,12 +25,23 @@ const trade = (more: Partial<Trade> = {}) =>
   }) as Trade;
 
 /** Answers each request with the next item; null is a network failure. */
-const setup = (answers: (object | null)[], token = "SECRET", chatId = "42", topicId = "") => {
+const setup = (
+  answers: (object | null)[],
+  token = "SECRET",
+  chatId = "42",
+  topicId = "",
+  log = new SentLog(),
+  draw = async () => Buffer.from("PNG"),
+) => {
   const sent: { url: string; body: Record<string, unknown> }[] = [];
   const logs: string[] = [];
   const waits: number[] = [];
   const request = (async (url: string, init: RequestInit) => {
-    sent.push({ url, body: JSON.parse(String(init.body)) });
+    const { body } = init;
+    sent.push({
+      url,
+      body: body instanceof FormData ? Object.fromEntries(body) : JSON.parse(String(body)),
+    });
     const answer = answers.shift();
     if (!answer) throw new Error(`cannot reach ${url}`);
     return { json: async () => answer };
@@ -37,18 +51,81 @@ const setup = (answers: (object | null)[], token = "SECRET", chatId = "42", topi
     (m) => logs.push(m),
     request,
     async (ms) => waits.push(ms),
+    log,
+    draw,
   );
   return { alerts, sent, logs, waits };
 };
 
 describe("Telegram alerts of the paper trader", () => {
   it("says what was bought and what a sale brought, always as paper", () => {
-    expect(alertText(trade())).toContain("ซื้อ CAT (เทรดจำลอง)\nราคา $0.0₄3950");
-    const sold = alertText(trade({ status: "rsi", markPct: 22.9, closedAt: 9000 }));
-    expect(sold).toContain("ขาย CAT (เทรดจำลอง)");
-    expect(sold).toContain("+22.90% (+$22.90)");
-    expect(sold).toContain("2.5 ชม.");
-    expect(alertText(trade({ status: "stop", markPct: -31, closedAt: 60 }))).toContain("(-$31.00)");
+    expect(caption(botNews(trade(), null, "th"), "th")).toMatch(/^<b>บอทซื้อ CAT<\/b>.*จำลอง$/);
+    const sold = botNews(trade({ status: "rsi", markPct: 22.9, closedAt: 9000 }), 0.00005, "th");
+    expect(caption(sold, "th")).toContain("บอทขาย CAT +22.9%");
+    expect(caption(sold, "th")).toContain("ถือ 2.5 ชม. · จำลอง");
+    expect(plain(sold, "th")).toContain("$0.0₄3950 → $0.0₄5000 · +$22.90");
+    const rug = botNews(trade({ status: "rug", markPct: -100, closedAt: 60 }), null, "th");
+    expect(plain(rug, "th")).toContain("ขายไม่ออก · -$100.00");
+  });
+
+  it("speaks the language of the app", async () => {
+    const { alerts, sent } = setup([{ ok: true }, { ok: true }]);
+    await alerts.trade(trade());
+    expect(sent[0].body.caption).toMatch(/^<b>Bot bought CAT<\/b>.*paper$/);
+    alerts.settings = { ...alerts.settings, lang: "th" };
+    await alerts.trade(trade({ status: "stop", closedAt: 60 }), 1);
+    expect(sent[1].body.caption).toContain("บอทขาย CAT");
+    const sold = botNews(trade({ status: "rsi", markPct: 5, closedAt: 9000 }), 1, "en");
+    expect(plain(sold, "en")).not.toMatch(/[ก-๙]/);
+  });
+
+  it("draws any symbol without breaking the picture or the message", () => {
+    const news = botNews(trade({ symbol: "<b>&🐸雪球雪球雪球" }), null, "th");
+    const svg = cardSvg(news, "th", { logo: null, chain: null });
+    expect(svg).toContain("&lt;b&gt;&amp;雪球雪球…</text>");
+    expect(caption(news, "th")).toContain("&lt;b&gt;&amp;🐸");
+  });
+
+  it("answers the message of the buy, also after a restart, and repeats nothing", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sent-"));
+    const file = path.join(dir, "sent.json");
+    try {
+      const first = setup(
+        [{ ok: true, result: { message_id: 7 } }],
+        undefined,
+        "42",
+        "",
+        new SentLog(file),
+      );
+      await first.alerts.trade(trade());
+      expect(first.sent[0].url).toContain("/sendPhoto");
+      expect(first.sent[0].body.reply_parameters).toBeUndefined();
+
+      const later = setup([{ ok: true }], undefined, "42", "", new SentLog(file));
+      await later.alerts.trade(trade());
+      await later.alerts.trade(trade({ status: "rsi" }), 1);
+      expect(later.sent).toHaveLength(1);
+      expect(JSON.parse(String(later.sent[0].body.reply_parameters)).message_id).toBe(7);
+
+      const elsewhere = setup([{ ok: true }], undefined, "43", "", new SentLog(file));
+      await elsewhere.alerts.trade(trade({ status: "stop" }), 1);
+      expect(elsewhere.sent).toHaveLength(0); // already told
+    } finally {
+      fs.rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("falls back to words when the picture is refused or cannot be drawn", async () => {
+    const refused = setup([{ ok: false, description: "no photos here" }, { ok: true }]);
+    await refused.alerts.trade(trade());
+    expect(refused.sent.map((x) => x.url.split("/").pop())).toEqual(["sendPhoto", "sendMessage"]);
+    expect(refused.alerts.state).toBe("ok");
+
+    const broken = setup([{ ok: true }], undefined, "42", "", undefined, async () => {
+      throw new Error("no fonts");
+    });
+    await broken.alerts.trade(trade());
+    expect(broken.sent[0].body.text).toContain("Bot bought CAT");
   });
 
   it("sends the rule's trades only, and nothing without a token", async () => {
@@ -113,7 +190,7 @@ describe("Telegram alerts of the paper trader", () => {
   it("sends into the topic when one is set", async () => {
     const { alerts, sent } = setup([{ ok: true }], "SECRET", "-100", "5");
     await alerts.trade(trade());
-    expect(sent[0].body).toMatchObject({ chat_id: "-100", message_thread_id: 5 });
+    expect(sent[0].body).toMatchObject({ chat_id: "-100", message_thread_id: "5" });
   });
 });
 
@@ -155,6 +232,13 @@ describe("Telegram settings", () => {
       expect(sent).toHaveLength(1);
       expect(loadSettings(file)).toEqual({ token, chatId: "-100", topicId: "6" });
       expect(fs.statSync(file).mode & 0o077).toBe(0);
+
+      const put = (lang: string) =>
+        fetch(url, { method: "PUT", headers: json, body: JSON.stringify({ lang }) });
+      expect((await put("xx")).status).toBe(400);
+      expect((await put("th")).status).toBe(200);
+      expect(loadSettings(file)).toEqual({ token, chatId: "-100", topicId: "6", lang: "th" });
+      expect(sent).toHaveLength(1);
 
       await fetch(url, { method: "DELETE" });
       expect(loadSettings(file)?.token).toBe("");

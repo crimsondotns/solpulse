@@ -142,6 +142,37 @@ function authPopupPlugin(): Plugin {
   };
 }
 
+/** Folders of this project that no browser may read: the Telegram token and the bot's records. */
+const PRIVATE = /(^|\/)(data|\.env[^/]*|\.git|\.claude|\.vercel)(\/|$)/i;
+const THIS_MACHINE = /^(::1|(::ffff:)?127\.\d+\.\d+\.\d+)$/;
+
+/**
+ * The dev server hands out any file of the project, also to others on the network when it listens
+ * there. This keeps the private ones back, and lets only this machine change the Telegram settings
+ * or send an alert: the address is the connection's own, which a Host header cannot fake.
+ */
+function guardPlugin(): Plugin {
+  return {
+    name: "solpulse:guard",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        let path = (req.url ?? "").split("?", 1)[0];
+        try {
+          path = decodeURIComponent(path);
+        } catch {
+          /* checked as it came */
+        }
+        path = path.replace(/[\\/]+/g, "/");
+        const mine = THIS_MACHINE.test(req.socket.remoteAddress ?? "");
+        if (!PRIVATE.test(path) && (mine || !path.startsWith("/api/paper5m/"))) return next();
+        res.statusCode = 403;
+        res.end();
+      });
+    },
+  };
+}
+
 // `0.0.0.0:8080` is the live-preview contract — don't change host/port.
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
@@ -150,6 +181,8 @@ export default defineConfig(({ command, isPreview }) => ({
     host: "0.0.0.0",
     port: 8080,
     strictPort: true,
+    // Vite's own list, plus the bot's folder: a second lock behind guardPlugin.
+    fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/data/**"] },
     // The 5m bot page reads `pnpm paper` through the app, so no second web page.
     proxy: {
       "^/api/paper5m$": { target: `http://127.0.0.1:${process.env.PAPER_PORT || 8790}`, rewrite: () => "/data" },
@@ -164,6 +197,7 @@ export default defineConfig(({ command, isPreview }) => ({
   },
   resolve: { tsconfigPaths: true },
   plugins: [
+    guardPlugin(),
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
     authPopupPlugin(),

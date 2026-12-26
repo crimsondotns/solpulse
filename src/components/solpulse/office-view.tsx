@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePaper } from "@/lib/solpulse/use-paper";
-import { Check, Minus } from "lucide-react";
+import { Check, Eye, EyeOff, Minus, X } from "lucide-react";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import type { Profile } from "@/swap/paper5m";
 import * as rule from "@/swap/rule";
+import { GlassDialog } from "./glass-dialog";
 import { OfficeRoom } from "./office-room";
 import { ROUND_SEC, useClock, type Staff } from "./office-round";
 import { officeCss } from "./office-style";
 import { formatPct, formatPrice, formatUsd } from "@/lib/solpulse/format";
 import { CopyMintButton, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
 
-/** The cat office, showing what `pnpm paper` is doing. A cat works only when its job really is running. */
+const CARDS = "solpulse-office-cards";
+/** How long a coin that was picked by hand stays, in seconds. Then the cats go on with their rounds. */
+const PICK_SEC = 45;
+
+/**
+ * The cat office, showing what `pnpm paper` is doing. A cat works only when its job really is
+ * running. The room fills the page on every screen; the cards lie in its four empty corners.
+ */
 export function OfficeView() {
   const { t } = useI18n();
   const copy = t.scene;
@@ -18,14 +26,38 @@ export function OfficeView() {
 
   const now = useClock();
 
-  // The cats take the next coin every round, and the wall shows that coin.
-  const chart = live?.charts.length
-    ? live.charts[Math.floor(now / ROUND_SEC) % live.charts.length]
-    : undefined;
-  const groups = live ? Object.values(live.stats) : [];
-  const open = groups.reduce((sum, s) => sum + s.open, 0);
-  const closed = groups.reduce((sum, s) => sum + s.closed, 0);
+  const [cards, setCards] = useState(true);
+  useEffect(() => setCards(window.localStorage.getItem(CARDS) !== "off"), []);
+  const toggleCards = () => {
+    window.localStorage.setItem(CARDS, cards ? "off" : "on");
+    setCards(!cards);
+  };
+
+  // The cats take the next coin every round, and the wall shows that coin, unless one was picked.
+  const charts = live?.charts ?? [];
+  const [picked, setPicked] = useState({ mint: "", until: 0 });
+  const [open, setOpen] = useState<"chart" | "rule" | null>(null);
+  const chart =
+    (picked.until > now || open === "chart"
+      ? charts.find((c) => c.mint === picked.mint)
+      : undefined) ?? charts[Math.floor(now / ROUND_SEC) % charts.length];
+  const pick = (mint: string) => setPicked({ mint, until: now + PICK_SEC });
+  const hasChart = (mint: string) => charts.some((c) => c.mint === mint);
+  const nextCoin = () => {
+    const at = charts.findIndex((c) => c.mint === chart?.mint);
+    if (charts.length) pick(charts[(at + 1) % charts.length].mint);
+  };
+  // The coin must not change under someone who is reading its chart.
+  const openChart = () => {
+    if (chart) pick(chart.mint);
+    setOpen("chart");
+  };
+  const close = () => setOpen(null);
+
+  // Only the rule's own trades, like the shelf and the card. The random ones are there to compare.
   const main = live?.stats.RULE;
+  const holding = main?.open ?? 0;
+  const closed = main?.closed ?? 0;
 
   const staff: Staff[] = [
     {
@@ -43,16 +75,16 @@ export function OfficeView() {
     {
       key: "clerk",
       name: copy.clerkName,
-      busy: reading && open > 0,
-      say: reading && open > 0 ? fill(copy.clerkBusy, { count: open }) : copy.clerkIdle,
+      busy: reading && holding > 0,
+      say: reading && holding > 0 ? fill(copy.clerkBusy, { count: holding }) : copy.clerkIdle,
     },
     {
       key: "judge",
       name: copy.judgeName,
-      busy: reading && open > 0,
+      busy: reading && holding > 0,
       say:
-        open > 0
-          ? fill(copy.judgeBusy, { count: open })
+        holding > 0
+          ? fill(copy.judgeBusy, { count: holding })
           : closed > 0
             ? fill(copy.judgeDone, { count: closed })
             : copy.judgeIdle,
@@ -60,55 +92,145 @@ export function OfficeView() {
   ];
 
   return (
-    <div className="office space-y-8 px-4 py-6 md:px-8">
+    <div className={`office ${cards ? "has-cards" : ""}`}>
       <style>{officeCss}</style>
-      <div className="max-w-prose">
-        <h1 className="text-balance text-2xl font-medium">{t.office}</h1>
-        <p className="mt-2 text-pretty text-base leading-6 text-mute">{state}</p>
-      </div>
+      <h1 className="sr-only">{t.office}</h1>
+      <div className="office-floor">
+        <OfficeRoom
+          live={live}
+          chart={chart}
+          staff={staff}
+          working={reading}
+          now={now}
+          onChart={openChart}
+          onRule={() => setOpen("rule")}
+          onNext={nextCoin}
+          onCoin={(mint) => hasChart(mint) && pick(mint)}
+        />
 
-      <OfficeRoom live={live} chart={chart} staff={staff} working={reading} now={now} />
-
-      <div className="@container space-y-4">
-        <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_16rem]">
-          <section className="flex h-[44rem] min-w-0 flex-col rounded-xl border border-line p-4 @3xl:h-[36rem]">
-            {chart ? (
-              <CoinHeader chart={chart} />
-            ) : (
-              <h2 className="text-base font-medium">{copy.board}</h2>
-            )}
-            {chart ? <Checks chart={chart} /> : null}
-            <Wall chart={chart} />
-          </section>
-          <aside className="flex flex-col gap-4">
-            <div className="rounded-xl border border-line p-4">
-              <h2 className="text-sm text-mute">{copy.done}</h2>
-              <p className="mt-1 tabular-nums">
-                <span className="text-3xl font-medium">{main?.closed ?? 0}</span>{" "}
-                <span className="text-sm text-mute">{copy.of}</span>
+        {/* Whatever is hidden, this says it when the bot is not running. */}
+        {cards || !reading ? (
+          <div className="office-card at-top-left">
+            {cards && chart ? (
+              <p className="office-coin">
+                <TokenAvatar symbol={chart.symbol} mint={chart.mint} />
+                <b>{chart.symbol}</b>
+                <strong>{formatPrice(chart.profile.price)}</strong>
               </p>
-              <p className="text-sm text-mute">{fill(copy.running, { count: main?.open ?? 0 })}</p>
+            ) : null}
+            <p className={`office-state ${reading ? "is-fine" : ""}`} role="status">
+              {state}
+            </p>
+          </div>
+        ) : null}
+
+        <div className="office-corner">
+          {cards ? (
+            <div className="office-card at-top-right">
+              <h2>{copy.done}</h2>
+              <p>
+                <strong>{closed}</strong> {copy.of}
+              </p>
+              <p>{fill(copy.running, { count: holding })}</p>
             </div>
-            <div className="rounded-xl border border-line p-4">
-              <h2 className="text-sm text-mute">{copy.near}</h2>
+          ) : null}
+          <button
+            type="button"
+            className="office-toggle"
+            aria-label={cards ? copy.hideCards : copy.showCards}
+            data-tip={cards ? copy.hideCards : copy.showCards}
+            onClick={toggleCards}
+          >
+            {cards ? (
+              <EyeOff className="size-5" strokeWidth={1.5} aria-hidden="true" />
+            ) : (
+              <Eye className="size-5" strokeWidth={1.5} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        {cards ? (
+          <>
+            <div className="office-card at-bottom-left">
+              <h2>{copy.near}</h2>
               {live?.near.length ? (
-                <ul className="mt-2 space-y-2">
+                <ul>
                   {live.near.map((row) => (
-                    <li key={row.mint} className="flex items-center gap-3 text-sm">
-                      <TokenAvatar symbol={row.symbol} mint={row.mint} />
-                      <span className="min-w-0 flex-1 truncate">{row.symbol}</span>
-                      <span className="tabular-nums text-mute">{formatPct(row.fallPct, 1)}</span>
+                    <li key={row.mint}>
+                      <button
+                        type="button"
+                        aria-pressed={row.mint === chart?.mint}
+                        disabled={!hasChart(row.mint)}
+                        onClick={() => pick(row.mint)}
+                      >
+                        <TokenAvatar symbol={row.symbol} mint={row.mint} />
+                        <b>{row.symbol}</b>
+                        <span>{formatPct(row.fallPct, 1)}</span>
+                      </button>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="mt-2 text-sm text-mute">{copy.nearNone}</p>
+                <p>{copy.nearNone}</p>
               )}
             </div>
-          </aside>
-        </div>
+            <button
+              type="button"
+              className="office-card at-bottom-right"
+              aria-label={copy.openChart}
+              onClick={openChart}
+            >
+              <Wall chart={chart} />
+            </button>
+          </>
+        ) : null}
       </div>
+
+      {open ? (
+        <GlassDialog className="office-dialog" aria-labelledby="office-dialog" onClose={close}>
+          <button
+            type="button"
+            className="btn-soft office-close"
+            aria-label={t.telegram.close}
+            onClick={close}
+          >
+            <X className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          {open === "rule" ? (
+            <Rule />
+          ) : chart ? (
+            <>
+              <CoinHeader chart={chart} />
+              <Checks chart={chart} />
+              <Wall chart={chart} />
+              <p className="text-xs text-mute">{copy.chartNote}</p>
+            </>
+          ) : (
+            <h2 id="office-dialog">{copy.noChart}</h2>
+          )}
+        </GlassDialog>
+      ) : null}
     </div>
+  );
+}
+
+/** What is on the whiteboard, in full. */
+function Rule() {
+  const { bot, scene } = useI18n().t;
+  return (
+    <>
+      <h2 id="office-dialog">{scene.openRule}</h2>
+      {[
+        [bot.ruleCoins, bot.coins],
+        [bot.ruleBuys, bot.buys],
+        [bot.ruleSells, bot.sells],
+      ].map(([name, text]) => (
+        <div key={name}>
+          <h3 className="font-medium">{name}</h3>
+          <p className="text-mute">{text}</p>
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -128,7 +250,7 @@ function CoinHeader({ chart }: { chart: rule.Chart & { profile: Profile } }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <TokenAvatar symbol={chart.symbol} mint={chart.mint} />
         <div className="min-w-0">
-          <h2 className="truncate text-base font-medium">
+          <h2 id="office-dialog" className="truncate">
             {fill(copy.chartTitle, { symbol: chart.symbol })}
           </h2>
           {p.name ? <p className="truncate text-sm text-mute">{p.name}</p> : null}
@@ -342,7 +464,13 @@ function Wall({ chart }: { chart: rule.Chart | undefined }) {
         stroke="var(--color-ink)"
         strokeWidth="1.5"
       />,
-      <text key="rsiName" x={plot + 8} y={ry(level) - 2} fill="var(--color-warn)" fontSize="12">
+      <text
+        key="rsiName"
+        x={plot + 8}
+        y={Math.min(ry(level) - 2, h - 20)}
+        fill="var(--color-warn)"
+        fontSize="12"
+      >
         RSI {length}
         <tspan x={plot + 8} dy="16">
           {act}
@@ -352,29 +480,26 @@ function Wall({ chart }: { chart: rule.Chart | undefined }) {
   }
 
   return (
-    <>
-      <svg
-        ref={ref}
-        className="mt-2 block min-h-0 w-full flex-1"
-        role="img"
-        aria-label={chart ? fill(copy.chartTitle, { symbol: chart.symbol }) : copy.noChart}
-        viewBox={`0 0 ${w || 1} ${h || 1}`}
-      >
-        {drawing.length ? (
-          drawing
-        ) : (
-          <text
-            x={(w || 1) / 2}
-            y={(h || 1) / 2}
-            textAnchor="middle"
-            fill="var(--color-mute)"
-            fontSize="14"
-          >
-            {copy.noChart}
-          </text>
-        )}
-      </svg>
-      <p className="text-xs text-mute">{copy.chartNote}</p>
-    </>
+    <svg
+      ref={ref}
+      className="office-chart"
+      role="img"
+      aria-label={chart ? fill(copy.chartTitle, { symbol: chart.symbol }) : copy.noChart}
+      viewBox={`0 0 ${w || 1} ${h || 1}`}
+    >
+      {drawing.length ? (
+        drawing
+      ) : (
+        <text
+          x={(w || 1) / 2}
+          y={(h || 1) / 2}
+          textAnchor="middle"
+          fill="var(--color-mute)"
+          fontSize="14"
+        >
+          {copy.noChart}
+        </text>
+      )}
+    </svg>
   );
 }

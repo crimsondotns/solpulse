@@ -8,6 +8,7 @@ import Database from "better-sqlite3";
 import { loadConfig } from "../config.js";
 import { answerOrder, answerSettings, loadSettings } from "../notify/alert-settings.js";
 import { PaperAlerts } from "../notify/paper-alerts.js";
+import { SentLog } from "../notify/sent-log.js";
 import { sleep } from "../sources/http.js";
 import { SolanaRpcClient } from "../sources/solana-rpc.js";
 import { BarFeed } from "./bars.js";
@@ -63,6 +64,10 @@ const alerts = new PaperAlerts(
     chatId: config.telegramChatId,
     topicId: "",
   },
+  undefined,
+  undefined,
+  undefined,
+  new SentLog(at("./data/telegram-sent.json")),
 );
 const trader = new PaperTrader(
   new LiveQuoter(market),
@@ -70,7 +75,7 @@ const trader = new PaperTrader(
   undefined,
   undefined,
   undefined,
-  (t) => void alerts.trade(t),
+  (t, soldAt) => void alerts.trade(t, soldAt),
 );
 const feed = new BarFeed();
 const seconds = () => Math.floor(Date.now() / 1000);

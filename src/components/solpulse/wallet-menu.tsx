@@ -1,12 +1,13 @@
 import { useRef } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ChevronsUpDown, CircleArrowOutUpRight, Copy, LogOut, RefreshCw, Wallet } from "lucide-react";
-import { CHAINS } from "@/lib/solpulse/chains";
+import { ChevronsUpDown, CircleArrowOutUpRight, Copy, LogOut, RefreshCw } from "lucide-react";
+import { CHAIN_IDS, CHAINS } from "@/lib/solpulse/chains";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { addressesOf, shortAddress, useWallet } from "@/lib/solpulse/wallet";
-import { copyText } from "./primitives";
+import { ChainIcon, copyText } from "./primitives";
+import { WalletMark } from "./wallet-logos";
 
-/** A connected account: wallet icon and name, with the address and actions one click away. */
+/** A connected account: the wallet and its chains, with the addresses and actions one click away. */
 export function WalletMenu({
   collapsed,
   onDisconnect,
@@ -20,7 +21,7 @@ export function WalletMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const pending = useRef<(() => void) | null>(null);
   if (!connection) return null;
-  const { wallet, solana } = connection;
+  const { wallet, solana, evm } = connection;
   const addresses = addressesOf(connection);
   // An EVM address is the same on every EVM chain; its page on one of them is enough.
   const siteOf = (address: string) => CHAINS[address === solana?.address ? "solana" : "bsc"];
@@ -34,16 +35,20 @@ export function WalletMenu({
     <Menu.Root modal={false}>
       <Menu.Trigger
         ref={trigger}
-        className={`wallet-account ${collapsed ? "md:w-auto md:justify-center md:px-2" : ""}`}
+        className={`wallet-account ${collapsed ? "is-small" : ""}`}
         data-tip={collapsed ? wallet.name : undefined}
         data-tip-side="right"
         aria-label={`${wallet.name}, ${t.walletConnected}`}
       >
-        {wallet.icon ? <img src={wallet.icon} alt="" /> : <Wallet className="size-6" strokeWidth={1.5} aria-hidden="true" />}
+        <span className="wallet-account-mark">
+          {wallet.icon ? <img src={wallet.icon} alt="" /> : <WalletMark name={wallet.name} />}
+        </span>
         <span className={`wallet-account-text ${collapsed ? "md:hidden" : ""}`}>
           <span className="wallet-account-name">{wallet.name}</span>
-          <span className="wallet-account-state">
-            {addresses.map(shortAddress).join(" · ")}
+          <span className="wallet-account-chains">
+            {CHAIN_IDS.filter((id) => (id === "solana" ? solana : evm)).map((id) => (
+              <ChainIcon key={id} chain={id} className="size-4" />
+            ))}
           </span>
         </span>
         <ChevronsUpDown

@@ -29,6 +29,9 @@
   --frost: rgb(25 25 25 / 0.78);
   --menu: rgb(25 25 25 / 0.92);
   --dialog: #212121;
+  --scrim: rgb(0 0 0 / 0.48);
+  --cover: rgb(0 0 0 / 0.18);
+  --glass: 66%;
   --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
   --menu-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
   --stuck: 12px 0 18px -10px rgb(0 0 0 / 0.85);
@@ -48,6 +51,10 @@ html[data-theme="light"] {
   --frost: rgb(255 255 255 / 0.94);
   --menu: #ffffff;
   --dialog: #ffffff;
+  /* Black behind white glass turns it grey, so there is less of it here. */
+  --scrim: rgb(0 0 0 / 0.16);
+  --cover: rgb(0 0 0 / 0.08);
+  --glass: 86%;
   --shadow: 0 12px 40px rgb(0 0 0 / 0.12);
   --menu-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
   --stuck: 12px 0 16px -12px rgb(0 0 0 / 0.18);
@@ -123,7 +130,7 @@ button:active:not(:disabled),
 }
 
 .scrim {
-  background: rgb(0 0 0 / 0.48);
+  background: var(--scrim);
   backdrop-filter: blur(10px);
 }
 
@@ -134,6 +141,11 @@ button:active:not(:disabled),
   border: 1px solid var(--color-line);
   background: var(--dialog);
   box-shadow: var(--shadow);
+}
+
+/* While any dialog is open, nothing behind it scrolls. */
+body:has(dialog[open], [aria-modal="true"]) :is(main, main .sheet, .app-rail) {
+  overflow: hidden;
 }
 
 /* Covers the window; the glass is inside it. It must not fade in: that would switch the blur off. */
@@ -147,7 +159,7 @@ button:active:not(:disabled),
   padding: 16px;
   border: 0;
   overflow: auto;
-  background: rgb(0 0 0 / 0.18);
+  background: var(--cover);
   color: var(--color-ink);
 }
 
@@ -166,7 +178,7 @@ button:active:not(:disabled),
   width: min(100%, 20rem);
   padding: 26px 20px 20px;
   border-radius: 30px;
-  background: color-mix(in srgb, var(--dialog) 66%, transparent);
+  background: color-mix(in srgb, var(--dialog) var(--glass), transparent);
   backdrop-filter: blur(28px) saturate(1.8);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.28),
@@ -434,34 +446,35 @@ button:active:not(:disabled),
   color: var(--color-mute);
 }
 
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 24px;
-}
-
 .wallet-account {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 48px;
-  padding: 6px 12px;
-  border-radius: 12px;
+  height: 60px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--color-wash);
   text-align: left;
 }
 
 .wallet-account:hover,
 .wallet-account[data-state="open"] {
-  background: var(--color-wash);
+  background: color-mix(in srgb, var(--color-ink) 12%, transparent);
 }
 
-.wallet-account img {
+.wallet-account-mark {
   flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.wallet-account-mark > * {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .wallet-account-text {
@@ -469,24 +482,36 @@ button:active:not(:disabled),
   min-width: 0;
 }
 
-.wallet-account-name,
-.wallet-account-state {
+.wallet-account-name {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.wallet-account-name {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
   line-height: 20px;
 }
 
-.wallet-account-state {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-mute);
+.wallet-account-chains {
+  display: flex;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+/* The folded sidebar, which phones do not have. */
+@media (min-width: 48rem) {
+  .wallet-account.is-small {
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+  }
+
+  .wallet-account.is-small .wallet-account-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
 }
 
 .wallet-menu {
@@ -560,6 +585,279 @@ button:active:not(:disabled),
 
 .pair-filter h2 {
   outline: none;
+}
+
+.glass.telegram {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+  gap: 0;
+  width: min(100%, 41rem);
+  padding: 0;
+  overflow: hidden;
+}
+
+/* About as large as the settings behind it, whose edge would show all around. */
+body:has(.glass.telegram) .dialog.settings {
+  opacity: 0;
+}
+
+.telegram-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 26px 22px;
+  background: linear-gradient(#1a85c2, #125a8a);
+  color: #fff;
+}
+
+.telegram-side h2 {
+  outline: none;
+}
+
+.telegram-side > p {
+  font-size: 14px;
+  line-height: 20px;
+  text-wrap: balance;
+}
+
+.telegram-plane {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: #fff;
+  color: #1a85c2;
+}
+
+.telegram-plane svg {
+  width: 60%;
+  margin-left: -4%;
+}
+
+/* Telegram's own chat, light or dark with the theme. */
+.telegram-sample {
+  width: 100%;
+  margin-top: auto;
+  overflow: hidden;
+  border-radius: 14px 14px 14px 5px;
+  background: light-dark(#ffffff, #182533);
+  color: light-dark(#000000, #f5f5f5);
+  font-size: 12px;
+  line-height: 16px;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.33);
+}
+
+.telegram-sample > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  justify-items: start;
+  padding: 12px;
+  background: #2563a8;
+  color: #f5f5f5;
+}
+
+.telegram-sample div b {
+  font-size: 14px;
+}
+
+.telegram-sample b,
+.telegram-sample strong {
+  font-weight: 600;
+}
+
+.telegram-sample strong {
+  grid-column: 1 / 3;
+  margin: 12px 0 4px;
+  font-size: 30px;
+  line-height: 34px;
+}
+
+/* The coin's price and who bought it, on the right. */
+.telegram-sample div > span,
+.telegram-sample small:last-child {
+  justify-self: end;
+}
+
+.telegram-sample p {
+  padding: 7px 12px 9px;
+}
+
+.telegram-sample i {
+  font-style: normal;
+  color: light-dark(#1a75b0, #6ab3f3);
+}
+
+.telegram form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 24rem;
+  padding: 20px;
+}
+
+.telegram-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.telegram .telegram-head button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+
+.telegram .telegram-head button:hover {
+  background: color-mix(in srgb, var(--color-ink) 18%, transparent);
+}
+
+.telegram-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.telegram-state::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-mute);
+}
+
+.telegram-state.is-ok::before {
+  background: var(--color-up);
+}
+
+.telegram-state.is-failed::before {
+  background: var(--color-down);
+}
+
+.telegram-state.is-nochat::before {
+  background: var(--color-warn);
+}
+
+.telegram-note {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-mute);
+  text-wrap: pretty;
+}
+
+.telegram .telegram-chat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  text-align: left;
+}
+
+.telegram-chat:hover {
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+}
+
+.telegram-chat[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-ink) 14%, transparent);
+}
+
+.telegram-chat svg {
+  flex: none;
+}
+
+.telegram-chat span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.telegram-chat small,
+.telegram-chat svg {
+  color: var(--color-mute);
+}
+
+.telegram-chat small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.telegram-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  cursor: text;
+}
+
+.telegram-field:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--color-ink);
+}
+
+.telegram-field:has([aria-invalid="true"]) {
+  box-shadow: inset 0 0 0 1.5px var(--color-down);
+}
+
+.telegram-field > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.telegram-field small {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-mute);
+}
+
+.telegram-field input {
+  width: 100%;
+  background: transparent;
+  font-size: 15px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.telegram-field input::placeholder {
+  color: var(--color-mute);
+}
+
+.telegram-actions {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+@media (max-width: 44rem) {
+  .glass.telegram {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 24rem);
+  }
+
+  .telegram-side {
+    padding: 20px;
+  }
+
+  .telegram-sample {
+    display: none;
+  }
+
+  .telegram form {
+    min-height: 0;
+  }
 }
 
 .pair-filter .btn-solid {
@@ -680,55 +978,166 @@ button:active:not(:disabled),
   }
 }
 
-.wallet-picker {
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
+.purse {
+  width: min(100%, 23rem);
   outline: none;
 }
 
-.wallet-picker ul {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
+/* Each card shows its top 58px; the next one, or the pocket, covers the rest. */
+.purse ul {
+  max-height: calc(100dvh - 32px - 180px + 42px);
+  margin-bottom: -42px;
+  padding: 26px 18px 0;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
-.wallet-row {
+.purse li {
+  height: 58px;
+}
+
+.purse li:last-child {
+  height: 100px;
+}
+
+.purse-card {
+  position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   width: 100%;
-  min-height: 48px;
-  padding: 8px 14px;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  font-size: 14px;
-  line-height: 20px;
+  height: 100px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--wallet) 78%, #000);
+  color: #fff;
+  font-size: 16px;
+  line-height: 34px;
   text-align: left;
+  box-shadow:
+    0 -4px 14px rgb(0 0 0 / 0.22),
+    inset 0 1px 0 rgb(255 255 255 / 0.25);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1.1),
+    filter 150ms ease-out;
 }
 
-.wallet-row:hover:not(:disabled) {
-  background: var(--color-wash);
+.purse-card:hover:not(:disabled),
+.purse-card:focus-visible {
+  transform: translateY(-10px);
 }
 
-.wallet-row > img {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+.purse-card:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
 }
 
-.wallet-name {
+.purse-card.is-up {
+  transform: translateY(-22px);
+}
+
+.purse:has(.is-up) .purse-card:not(.is-up) {
+  filter: brightness(0.55);
+  pointer-events: none;
+}
+
+.purse-card > img,
+.purse-card > svg {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25);
+}
+
+.purse-card b {
   flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 500;
 }
 
-.wallet-hint {
+.purse-card span {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 4px;
-  color: var(--color-mute);
+  gap: 5px;
+  height: 34px;
+  font-size: 13px;
+}
+
+/* Leather, in both themes. */
+.purse-pocket {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 180px;
+  padding: 0 28px;
+  border-radius: 14px 14px 30px 30px;
+  background: #6b412a;
+  color: #fff3e4;
+  box-shadow:
+    0 -6px 18px rgb(0 0 0 / 0.35),
+    0 14px 34px rgb(0 0 0 / 0.3);
+}
+
+/* The stitching. */
+.purse-pocket::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1.5px dashed rgb(255 226 190 / 0.42);
+  border-radius: 8px 8px 22px 22px;
+  pointer-events: none;
+}
+
+.purse-pocket h2 {
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+
+.purse-pocket p {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.purse-pocket button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #4d2d1b;
+}
+
+.purse-pocket button:hover {
+  background: #3b2113;
+}
+
+.purse-pocket button:focus-visible {
+  outline-color: #fff3e4;
+}
+
+@media (max-height: 30rem) {
+  .purse ul {
+    max-height: calc(100dvh - 32px - 110px + 42px);
+  }
+
+  .purse-pocket {
+    height: 110px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .purse-card {
+    transition: none;
+  }
 }
 
 .dialog-input {

@@ -22,6 +22,7 @@ export function newSteps(
             kind: fill.kind,
             mint: trade.mint,
             symbol: trade.symbol.slice(0, 40),
+            entryUsd: trade.entryPriceUsd,
             priceUsd: fill.priceUsd,
             sizeUsd: trade.sizeUsd ?? 0,
             size: trade.sizeSol,
@@ -50,4 +51,14 @@ export function reportOrders(): () => void {
         keepalive: true,
       }).catch(() => undefined);
   });
+}
+
+/** The alerts are in the language of the app. The bot's own come without a page, so it remembers. */
+export function tellLanguage(): void {
+  const lang = window.localStorage.getItem("solpulse-lang") === "th" ? "th" : "en";
+  void fetch("/api/paper5m/telegram", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ lang }),
+  }).catch(() => undefined);
 }

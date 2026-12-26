@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type SVGProps } from "react";
 import { Check } from "lucide-react";
 import type { PaperSnapshot } from "@/swap/paper5m";
 import * as rule from "@/swap/rule";
@@ -28,13 +28,31 @@ interface Props {
   staff: readonly Staff[];
   working: boolean;
   now: number;
+  onChart: () => void;
+  onRule: () => void;
+  onNext: () => void;
+  onCoin: (mint: string) => void;
 }
 
-/** The bot's office. Every coin, number, lamp and party in it comes from the paper trader. */
-export function OfficeRoom({ live, chart, staff, working, now }: Props) {
+/**
+ * The bot's office. Every coin, number, lamp and party in it comes from the paper trader. The cats,
+ * the screen, the whiteboard, the table and the coins on the shelf can be pressed.
+ */
+export function OfficeRoom({
+  live,
+  chart,
+  staff,
+  working,
+  now,
+  onChart,
+  onRule,
+  onNext,
+  onCoin,
+}: Props) {
   const { t } = useI18n();
   const copy = t.scene;
   const news = useNews(live);
+  const { talk, ask } = useTalk();
   // Nobody dances over a loss: the sign still tells it.
   const party = news !== null && (news.pct === null || news.pct > 0);
   const second = now % ROUND_SEC;
@@ -153,13 +171,16 @@ export function OfficeRoom({ live, chart, staff, working, now }: Props) {
           const { a, b } = gathered ? TABLE[cat.key] : { a: desk.a + 1.1, b: desk.b - 0.5 };
           const line = step === i ? lines?.[cat.key] : undefined;
           return (
-            <div
+            <button
               key={cat.key}
-              className={`spot cat-spot ${cat.busy ? "busy" : "idle"} ${gathered ? "at-table" : "at-desk"} ${moving ? "is-moving" : ""} ${line ? "speaks" : ""}`}
+              type="button"
+              aria-label={cat.name}
+              onClick={(event) => ask(cat.key, event)}
+              className={`spot cat-spot ${cat.busy ? "busy" : "idle"} ${gathered ? "at-table" : "at-desk"} ${moving ? "is-moving" : ""} ${line || talk?.who === cat.key ? "speaks" : ""}`}
               style={spot(X(a, b), Y(a, b) - (gathered ? -4 : 10), a + b)}
             >
               <Cat who={cat.key} />
-            </div>
+            </button>
           );
         })}
 
@@ -217,8 +238,32 @@ export function OfficeRoom({ live, chart, staff, working, now }: Props) {
           ) : null}
         </Layer>
 
+        <svg className="hits" viewBox={`0 0 ${WIDE} ${TALL}`}>
+          <g transform={alongB(0, 10)}>
+            <Hit label={copy.openRule} press={onRule} d="M364-134h86v80h-86z" />
+          </g>
+          <g transform={alongA(0, 0)}>
+            <Hit label={copy.openChart} press={onChart} d="M28-142h206v98h-206z" />
+            {held.slice(0, 6).map((trade, i) => (
+              <Hit
+                key={trade.id}
+                label={trade.symbol}
+                press={() => onCoin(trade.mint)}
+                d={`M${347 + (i % 3) * 35} ${i < 3 ? -121 : -79}a15 15 0 1 0 30 0a15 15 0 1 0-30 0`}
+              />
+            ))}
+          </g>
+          <Hit
+            label={copy.nextCoin}
+            press={onNext}
+            d={`M430 ${Y(5, 5) - 32}a70 40 0 1 0 140 0a70 40 0 1 0-140 0`}
+          />
+        </svg>
+
         {/* What is said stands above everything, so no lamp or neighbour covers it. */}
-        {step >= 0 && lines ? <Speech key={step} who={KEYS[step]} {...lines[KEYS[step]]} /> : null}
+        {step >= 0 && lines && !talk ? (
+          <Speech key={step} who={KEYS[step]} {...lines[KEYS[step]]} />
+        ) : null}
       </div>
 
       <p className={`sign ${news ? "has-news" : ""}`} role="status">
@@ -229,6 +274,12 @@ export function OfficeRoom({ live, chart, staff, working, now }: Props) {
             })
           : null}
       </p>
+      {talk ? (
+        <p key={talk.id} className="talk" role="status" style={{ left: talk.x, top: talk.y }}>
+          <b>{staff.find((cat) => cat.key === talk.who)?.name}</b>
+          {staff.find((cat) => cat.key === talk.who)?.say}
+        </p>
+      ) : null}
       <p className={`small-clock ${left <= 10 ? "is-near" : ""}`} aria-hidden="true">
         <b>{time}</b> {copy.clock}
       </p>
@@ -254,6 +305,52 @@ const spot = (x: number, y: number, near: number) => ({
   transform: `translate(calc(${across(x)}cqw - 50%), ${-upward(y)}cqw)`,
   zIndex: Math.round(near * 10),
 });
+
+/** The cat that was just pressed, and where to put its answer so that none of it is cut off. */
+function useTalk() {
+  const [talk, setTalk] = useState<{ who: Key; x: number; y: number; id: number } | null>(null);
+  const id = useRef(0);
+  useEffect(() => {
+    if (!talk) return;
+    const timer = window.setTimeout(() => setTalk(null), 3_500);
+    return () => window.clearTimeout(timer);
+  }, [talk]);
+  const ask = (who: Key, event: MouseEvent<HTMLElement>) => {
+    const cat = event.currentTarget.getBoundingClientRect();
+    const room = event.currentTarget.closest(".room")!.getBoundingClientRect();
+    const half = Math.min(128, room.width / 2);
+    const x = cat.left + cat.width / 2 - room.left;
+    setTalk({
+      who,
+      x: Math.max(half, Math.min(room.width - half, x)),
+      y: Math.max(72, cat.top - room.top),
+      id: ++id.current,
+    });
+  };
+  return { talk, ask };
+}
+
+/** A shape over the drawing that works as a button. */
+function Hit({
+  label,
+  press,
+  ...shape
+}: { label: string; press: () => void } & SVGProps<SVGPathElement>) {
+  return (
+    <path
+      {...shape}
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      onClick={press}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        press();
+      }}
+    />
+  );
+}
 
 function Speech({ who, ok, text }: { who: Key; ok: boolean; text: string }) {
   const { a, b } = TABLE[who];

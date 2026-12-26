@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import { Check, Copy } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
+import { topLayer } from "@/lib/solpulse/top-layer";
 import { copyText } from "./primitives";
 import { tipsCss } from "./tips-style";
 
@@ -158,7 +159,7 @@ export function Tips() {
             >
               <TipLook look={look} tip={tip} done={done} />
             </div>,
-            document.body,
+            topLayer(),
           )
         : null}
     </>

@@ -1,10 +1,13 @@
-import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Check, ChevronRight, MessageCircle, TriangleAlert, Users, X } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { AlertField, AlertView } from "@/notify/alert-settings";
 import { joinChat } from "@/notify/chat-ids";
+import { chainOf } from "@/lib/solpulse/chains";
+import { formatCoin, formatPrice } from "@/lib/solpulse/format";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
+import { GlassDialog } from "./glass-dialog";
 
 export function ConnectionsPanel() {
   return (
@@ -27,7 +30,6 @@ function Telegram() {
   const [wrong, setWrong] = useState<AlertField | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const row = useRef<HTMLButtonElement>(null);
 
   const ask = async (init?: RequestInit) => {
     setBusy(true);
@@ -49,16 +51,12 @@ function Telegram() {
   // Asked again on each opening, which also drops what was typed but not saved.
   useEffect(() => void ask(), [open]);
 
-  const close = () => {
-    setOpen(false);
-    row.current?.focus();
-  };
+  const close = () => setOpen(false);
   useEffect(() => {
     if (!open) return;
+    // The browser closes this dialog; the settings behind it stay open.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.stopPropagation(); // the settings behind it stay open
-      close();
+      if (event.key === "Escape") event.stopPropagation();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -96,12 +94,12 @@ function Telegram() {
         : state === "offline"
           ? text.offline
           : null;
+  const changed = form.token.trim() !== "" || form.chat.trim() !== (live?.chat ?? "");
   const tone = state === "ok" ? "text-up" : state === "failed" ? "text-warn" : "text-mute";
 
   return (
     <>
       <button
-        ref={row}
         type="button"
         aria-haspopup="dialog"
         className="settings-row w-full text-left hover:bg-ink/5"
@@ -115,95 +113,137 @@ function Telegram() {
       </button>
       {open
         ? createPortal(
-            <div
-              className="scrim fixed inset-0 z-50 flex items-center justify-center px-4"
-              onMouseDown={close}
-            >
-              <form
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="telegram-title"
-                className="dialog max-h-[90dvh] overflow-y-auto"
-                onSubmit={save}
-                onMouseDown={(event) => event.stopPropagation()}
-                autoComplete="off"
-              >
-                <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <h2 id="telegram-title">Telegram</h2>
-                  <span className={`shrink-0 ${tone}`}>{status}</span>
+            <GlassDialog className="telegram" aria-labelledby="telegram-title" onClose={close}>
+              <div className="telegram-side">
+                <Plane />
+                {/* Takes the first focus, or a phone would open its keyboard over the dialog. */}
+                <h2 id="telegram-title" tabIndex={-1}>
+                  Telegram
+                </h2>
+                <p>{text.about}</p>
+                <SampleAlert />
+              </div>
+              <form onSubmit={save} autoComplete="off">
+                <div className="telegram-head">
+                  <span className={`telegram-state is-${state}`}>{status}</span>
+                  <button type="button" aria-label={text.close} onClick={close}>
+                    <X className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                  </button>
                 </div>
-                {/* Only what needs doing: the status beside the title says the rest. */}
                 <div aria-live="polite">
-                  {message ? <p className="note text-pretty">{message}</p> : null}
+                  {message ? <p className="telegram-note">{message}</p> : null}
                 </div>
-                {live?.chats.length ? (
-                  <ul className="mt-2">
-                    {live.chats.map(({ name, chatId, topicId }) => (
-                      <li key={`${chatId}/${topicId}`}>
-                        <button
-                          type="button"
-                          className="flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-3.5 text-left text-sm hover:bg-ink/5"
-                          onClick={() => setForm({ ...form, chat: joinChat(chatId, topicId) })}
-                        >
-                          <span className="truncate">{name}</span>
-                          <span className="shrink-0 text-mute tabular-nums">
-                            {joinChat(chatId, topicId)}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                <div className="mt-3 space-y-2">
-                  {FIELDS.map((key) => (
-                    <label key={key} className="settings-row">
-                      <span className="shrink-0">{text[key]}</span>
-                      <span className="dialog-input !w-56 min-w-0">
-                        <input
-                          name={`telegram-${key}`}
-                          type={key === "token" ? "password" : "text"}
-                          autoComplete={key === "token" ? "new-password" : "off"}
-                          spellCheck={false}
-                          autoFocus={key === "token"}
-                          aria-invalid={wrong === key}
-                          value={form[key]}
-                          placeholder={
-                            key === "chat" ? "xxxx" : live?.hasToken ? text.tokenSaved : undefined
-                          }
-                          onChange={(event) => setForm({ ...form, [key]: event.target.value })}
-                        />
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                <div className="dialog-actions">
+                {live?.chats.map(({ name, chatId, topicId }) => {
+                  const id = joinChat(chatId, topicId);
+                  const Icon = chatId.startsWith("-") ? Users : MessageCircle;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className="telegram-chat"
+                      aria-pressed={form.chat === id}
+                      onClick={() => setForm({ ...form, chat: id })}
+                    >
+                      <Icon className="size-4" strokeWidth={1.5} aria-hidden="true" />
+                      <span>{name}</span>
+                      <small>{id}</small>
+                    </button>
+                  );
+                })}
+                {FIELDS.map((key) => (
+                  <label key={key} className="telegram-field">
+                    <span>
+                      <small>{text[key]}</small>
+                      <input
+                        name={`telegram-${key}`}
+                        type={key === "token" ? "password" : "text"}
+                        autoComplete={key === "token" ? "new-password" : "off"}
+                        spellCheck={false}
+                        aria-invalid={wrong === key}
+                        value={form[key]}
+                        placeholder={
+                          key === "token" && live?.hasToken ? `•••••••• ${text.tokenSaved}` : "xxxx"
+                        }
+                        onChange={(event) => setForm({ ...form, [key]: event.target.value })}
+                      />
+                    </span>
+                    {wrong === key ? (
+                      <TriangleAlert className="size-4 text-down" aria-hidden="true" />
+                    ) : key === "token" && live?.hasToken && !form.token ? (
+                      <Check className="size-4 text-up" aria-hidden="true" />
+                    ) : null}
+                  </label>
+                ))}
+                <div className="telegram-actions">
+                  <button
+                    type="submit"
+                    className="btn-solid disabled:opacity-50"
+                    disabled={busy || !live || !(form.token.trim() || live.hasToken)}
+                  >
+                    {busy && live
+                      ? text.saving
+                      : state === "ok" && !changed
+                        ? text.test
+                        : text.save}
+                  </button>
                   {live?.hasToken ? (
                     <button
                       type="button"
-                      className="btn-quiet"
+                      className="btn-soft"
                       disabled={busy}
                       onClick={() => void ask({ method: "DELETE" })}
                     >
                       {text.forget}
                     </button>
                   ) : null}
-                  <button type="button" className="btn-quiet" onClick={close}>
-                    {text.close}
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn-solid disabled:opacity-50"
-                    disabled={busy || !live || !(form.token.trim() || live.hasToken)}
-                  >
-                    {busy && live ? text.saving : text.save}
-                  </button>
                 </div>
               </form>
-            </div>,
+            </GlassDialog>,
             document.body,
           )
         : null}
     </>
+  );
+}
+
+function Plane() {
+  return (
+    <span className="telegram-plane" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="currentColor">
+        <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />
+      </svg>
+    </span>
+  );
+}
+
+/** The user's last order as its alert looks in the chat (drawn by notify/trade-card.ts). */
+function SampleAlert() {
+  const { sample } = useI18n().t.telegram;
+  const last = useBench((state) => state.trades[0]);
+  // Before the first order: a coin that does not exist, so it recommends none.
+  const [symbol, size, price] = last
+    ? [
+        last.symbol,
+        formatCoin(last.sizeSol, chainOf(last.mint).coin),
+        formatPrice(last.entryPriceUsd),
+      ]
+    : ["MEME", "1.0000 SOL", "$0.01234"];
+  return (
+    <div className="telegram-sample" aria-hidden="true">
+      <div>
+        <b className="max-w-full truncate">{symbol}</b>
+        <span>{sample.bought}</span>
+        <strong>${last?.sizeUsd ?? 100}</strong>
+        <small>{size}</small>
+        <small>{price}</small>
+      </div>
+      <p>
+        <b>
+          {sample.bought} {symbol}
+        </b>{" "}
+        · <i>{sample.chart}</i> · {sample.paper}
+      </p>
+    </div>
   );
 }
 

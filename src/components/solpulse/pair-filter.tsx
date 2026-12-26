@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import {
@@ -77,6 +77,17 @@ export function PairFilterButton({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  // Enter is the main button, except on a control reached with Tab: there it presses that. One that
+  // was clicked keeps the focus, and Enter would undo the click.
+  const tabbed = useRef(false);
+  const confirm = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Tab") tabbed.current = true;
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    if (tabbed.current && (event.target as HTMLElement).closest("button, summary")) return;
+    event.preventDefault();
+    if (!event.repeat && !event.currentTarget.querySelector("[aria-invalid=true]")) close();
+  };
   const count = limitsOf(filter).length;
   const names: Record<FilterKey, [label: string, unit: string]> = {
     liquidityUsd: [t.liquidity, "$"],
@@ -104,9 +115,15 @@ export function PairFilterButton({
         {count ? <span className="pair-filter-count">{count}</span> : null}
       </button>
       {open ? (
-        <GlassDialog className="pair-filter" aria-labelledby="filter-title" onClose={close}>
+        <GlassDialog
+          className="pair-filter"
+          aria-labelledby="filter-title"
+          onClose={close}
+          onKeyDown={confirm}
+          onPointerDown={() => (tabbed.current = false)}
+        >
           {/* Takes the first focus, or a phone would open its keyboard over the dialog. */}
-          <h2 id="filter-title" tabIndex={-1}>
+          <h2 id="filter-title" ref={title} tabIndex={-1}>
             {t.filter.title}
           </h2>
           <div className="pair-filter-list">
@@ -128,7 +145,10 @@ export function PairFilterButton({
             type="button"
             className="btn-soft"
             disabled={!Object.values(filter).some((x) => x.min || x.max)}
-            onClick={() => onChange({})}
+            onClick={() => {
+              onChange({});
+              title.current?.focus(); // this button is about to be disabled, and would lose the keys
+            }}
           >
             {t.clear}
           </button>

@@ -1,8 +1,10 @@
 import { useEffect, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { CircleArrowOutUpRight, Copy, ScanSearch } from "lucide-react";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { CHAINS, dexUrl, splitCoin, type ChainId, pairPath } from "@/lib/solpulse/chains";
 import type { TokenSocial } from "@/lib/solpulse/types";
+import { topLayer } from "@/lib/solpulse/top-layer";
 
 export function ReticleMark({ size = 22 }: { size?: number }) {
   return (
@@ -136,15 +138,16 @@ export function CopiedToast() {
 
   if (!mounted) return null;
 
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+  return createPortal(
+    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-[110] flex justify-center px-4">
       <p
         className={`toast frost rounded-full px-4 py-2 text-sm text-ink ${visible ? "toast-in" : "toast-out"}`}
         role="status"
       >
         {t.copied}
       </p>
-    </div>
+    </div>,
+    topLayer(),
   );
 }
 
@@ -154,7 +157,7 @@ export async function copyText(text: string) {
   } catch {
     const area = document.createElement("textarea");
     area.value = text;
-    document.body.appendChild(area);
+    topLayer().appendChild(area);
     area.select();
     document.execCommand("copy");
     area.remove();

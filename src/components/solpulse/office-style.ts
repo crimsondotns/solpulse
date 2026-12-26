@@ -1,10 +1,58 @@
 // The room and its cats keep their own colours in both themes. Movement stops with reduced motion.
 export const officeCss = `
-.room{position:relative;overflow:hidden;isolation:isolate;container-type:inline-size;border:1px solid var(--color-line);border-radius:12px;background:radial-gradient(circle at 50% 42%,#33467c,#1a2342 72%);color:#fff}
-.room .world{position:relative;width:max(100%,50rem);aspect-ratio:1000/670;container-type:inline-size;transition:transform 1.1s cubic-bezier(.45,.05,.3,1)}
+.office{height:100%;container:office/size}
+.office-floor{position:relative;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);height:100%;overflow:hidden;background:#1a2342}
+.room{position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate;container-type:size;background:radial-gradient(circle at 50% 42%,#33467c,#1a2342 72%);color:#fff}
+/* The whole room, as large as the page allows. A tall page is filled instead, and follows the cats. */
+.room .world{position:relative;width:min(100cqw,calc(100cqh*1000/670));aspect-ratio:1000/670;container-type:inline-size;transition:transform 1.1s cubic-bezier(.45,.05,.3,1)}
+@container office (aspect-ratio>1/1){.room .world{transform:none!important}}
+@container office (aspect-ratio<=1/1){.room{place-items:start}.room .world{width:max(100cqw,calc(100cqh*1000/670))}}
+.room .hits{position:absolute;inset:0;z-index:40;width:100%;height:100%;pointer-events:none}
+.room .hits path{fill:transparent;stroke:#ffe28a;stroke-width:0;stroke-linejoin:round;pointer-events:auto;cursor:pointer;outline:none}
+.room .hits path:hover,.room .hits path:focus-visible{fill:#ffe28a29;stroke-width:3}
+.room .talk{position:absolute;z-index:310;display:grid;width:max-content;max-width:min(15rem,calc(100% - 1rem));padding:.5rem .75rem;border-radius:12px;translate:-50% calc(-100% - 6px);background:var(--dialog);color:var(--color-ink);box-shadow:0 6px 20px #0007;font-size:.875rem;line-height:1.25rem;pointer-events:none;animation:office-pop .25s cubic-bezier(.2,1.5,.4,1)}
+.room .talk b{font-weight:500}
+.office-card,.office-toggle{border-radius:16px;background:color-mix(in srgb,var(--dialog) 84%,transparent);color:var(--color-ink);backdrop-filter:blur(16px);box-shadow:0 6px 22px #0004}
+.office-card{padding:12px 14px;font-size:13px;line-height:18px;text-align:left}
+.office-card h2,.office-card p{color:var(--color-mute)}
+.office-card strong{font-size:26px;line-height:32px;font-weight:500;color:var(--color-ink);font-variant-numeric:tabular-nums}
+.office-card b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--color-ink)}
+.at-top-left{position:absolute;left:16px;top:16px;width:min(18rem,27cqw)}
+.office-coin{display:flex;align-items:center;gap:10px;font-size:16px}
+.office-coin strong{margin-left:auto;font-size:22px;line-height:28px}
+.office-coin+.office-state{margin-top:6px}
+.office-corner{position:absolute;right:16px;top:16px;display:flex;align-items:flex-start;gap:8px}
+.office-toggle{display:grid;place-items:center;flex:none;width:44px;height:44px}
+.office-toggle:hover,button.office-card:hover{background:var(--dialog)}
+.at-bottom-left{position:absolute;left:16px;bottom:16px}
+.at-bottom-left ul{display:flex;margin:4px 0 0 -6px}
+.at-bottom-left button{display:grid;justify-items:center;width:54px;padding:6px 2px;border-radius:12px;font-size:12px;line-height:16px;font-variant-numeric:tabular-nums;color:var(--color-mute)}
+.at-bottom-left button b{max-width:100%;margin-top:5px}
+.at-bottom-left button:hover:not(:disabled){background:var(--color-wash)}
+.at-bottom-left button[aria-pressed=true]{background:color-mix(in srgb,var(--color-ink) 14%,transparent)}
+.at-bottom-right{position:absolute;right:16px;bottom:16px;display:flex;width:clamp(17rem,30cqw,28rem);height:clamp(9rem,28cqh,17rem)}
+.office-chart{display:block;flex:1;width:100%;min-width:0;min-height:0}
+.glass.office-dialog{position:relative;display:flex;flex-direction:column;gap:12px;width:min(100%,40rem);max-height:calc(100dvh - 32px);padding:22px;overflow-y:auto;font-size:14px;line-height:21px}
+.office-dialog>:nth-child(2){padding-right:48px}
+.office-dialog .office-chart{flex:none;height:min(42dvh,21rem)}
+.glass .office-close{position:absolute;right:16px;top:16px;display:grid;place-items:center;width:36px;height:36px;border-radius:50%}
+/* Held upright: the coin on top, its chart below the room. */
+@container office (aspect-ratio<=1/1){
+.has-cards .office-floor{grid-template-rows:minmax(0,1fr) 25cqh}
+.at-top-left{left:12px;top:12px;right:68px;width:auto}.office-corner{right:12px;top:12px}
+.at-top-right,.at-bottom-left{display:none}
+.at-bottom-right{left:12px;right:12px;bottom:12px;width:auto;height:30cqh}
+.is-fine{display:none}
+.has-cards .room .small-clock{right:12px;top:76px}
+}
+/* A phone on its side: only the coin fits. The wall still opens its chart. */
+@container office (aspect-ratio>1/1) and (height<30rem){
+.at-top-right,.at-bottom-left,.at-bottom-right,.is-fine{display:none}
+.at-top-left{left:8px;top:8px;width:auto;max-width:45cqw}.office-coin{gap:8px}.office-corner{right:8px;top:8px}
+}
 .room .layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .room .spot{position:absolute;left:0;bottom:0;transition:transform .95s cubic-bezier(.45,.05,.3,1)}
-.room .cat-spot{width:9.2cqw}
+.room .cat-spot{display:block;width:9.2cqw}
 .room .coin{display:flex;flex-direction:column;align-items:center;transition:none}
 .room .coin>span{animation:office-drop .8s cubic-bezier(.3,0,.5,1) both}.room .coin.is-poked>span{animation:office-drop .8s cubic-bezier(.3,0,.5,1) both,office-poke .36s .8s ease-in-out infinite}
 .room .speech{transition:none}
@@ -31,7 +79,7 @@ export const officeCss = `
 .room .steam-up{animation:office-steam 2.6s ease-in-out infinite}.room .bubble-up{animation:office-bubble 2.8s ease-in infinite}
 .room .rain{position:absolute;inset:0;z-index:3;pointer-events:none}
 .room .rain span{position:absolute;top:-1.5rem;width:1rem;height:1rem;border-radius:50%;background:#ffd34d;border:2px solid #c98a1b;animation:office-rain 2s linear infinite}
-@container (max-width:44rem){.room .small-clock{display:block;position:absolute;right:.6rem;top:.6rem;z-index:2;padding:.35rem .7rem;border-radius:8px;background:#10222ee6;color:#63d9a4;font-size:.75rem;font-variant-numeric:tabular-nums}.room .small-clock b{font-size:1rem;font-weight:500}.room .small-clock.is-near{color:#ffb35c}.room .sign{top:3.4rem}}
+@container (max-width:44rem){.room .small-clock{display:block;position:absolute;right:4.1rem;top:.9rem;z-index:2;padding:.35rem .7rem;border-radius:8px;background:#10222ee6;color:#63d9a4;font-size:.75rem;font-variant-numeric:tabular-nums}.room .small-clock b{font-size:1rem;font-weight:500}.room .small-clock.is-near{color:#ffb35c}.room .sign{top:3.4rem}}
 @keyframes office-type{50%{transform:translateY(-9px)}}
 @keyframes office-blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}
 @keyframes office-look{0%,40%,100%{transform:none}50%,90%{transform:rotate(-5deg) translateX(-3px)}}
