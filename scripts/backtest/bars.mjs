@@ -1,8 +1,9 @@
 // 5-minute bars of the picked coins, exam period only, checked day by day against the daily bars.
 // Run again to fill in what failed. A coin is saved only when every page arrived.
 import fs from "node:fs";
+import { DIR } from "./period.mjs";
 import { page, stats, QUOTE } from "./feed.mjs";
-const DIR = "data/history/", DAY = 86400, J = (f) => JSON.parse(fs.readFileSync(DIR + f));
+const DAY = 86400, J = (f) => JSON.parse(fs.readFileSync(DIR + f));
 const MAJORS = /^(NEAR|BNB|ADA|USDC-SOL|SOL-.*|.*-USDT|BCH|XMR|DEXE|LTC|TRX|ZEC|XRP|AVAX|ENA|SPDR|BUILD|SPCX)$/;
 const blocks = J("blocks.json"), only = process.argv[2]?.split(",");
 const blockAfter = (t) => blocks.find((d) => d[0] >= t + DAY)[1];

@@ -201,6 +201,7 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
                   fall: formatPct(live.book.worstFallPct, 1),
                 })
               : "",
+            grp === "RULE" && live?.book.braked ? copy.braked : "",
           ]
             .filter(Boolean)
             .join(" · ")

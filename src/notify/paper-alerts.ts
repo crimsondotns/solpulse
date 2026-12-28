@@ -33,6 +33,11 @@ const CONNECTED: Record<AlertLang, string> = {
   th: "✅ SolPulse เชื่อมต่อแล้ว จะแจ้งเตือนเมื่อบอทหรือคุณซื้อขายในเทรดจำลอง",
 };
 
+const BRAKED: Record<AlertLang, string> = {
+  en: "🛑 The paper portfolio is {fall}% under its best. The bot has stopped buying. Trades already open are still sold by the rule.",
+  th: "🛑 พอร์ตจำลองลดลง {fall}% จากจุดสูงสุด บอทหยุดซื้อไม้ใหม่แล้ว ไม้ที่ถืออยู่ยังขายตามกฎเหมือนเดิม",
+};
+
 /** A trade of the rule that has just been opened, or closed at `price`. */
 export function botNews(t: Trade, price: number | null, lang: AlertLang): TradeNews {
   return {
@@ -118,6 +123,13 @@ export class PaperAlerts {
   /** `price` is what the coin was sold at, null when it was bought or could not be sold. */
   trade(t: Trade, price: number | null = null): Promise<void> {
     return t.grp === "RULE" ? this.tell(botNews(t, price, this.lang)) : this.queue;
+  }
+
+  /** The portfolio has stopped buying. Said once: the trader remembers that it stopped. */
+  braked(fallPct: number): Promise<void> {
+    if (this.state === "off" || this.state === "nochat") return this.queue;
+    const text = BRAKED[this.lang].replace("{fall}", Math.abs(fallPct).toFixed(1));
+    return this.add(() => this.send(text));
   }
 
   /** Every open tab reports the same step, so only the first report is sent. */

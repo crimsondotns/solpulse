@@ -1,7 +1,8 @@
 // The Solana block number at the start of each day, read from the daily bars of the busiest coins. Pages are asked for by block.
 import fs from "node:fs";
+import { DIR } from "./period.mjs";
 import { page, QUOTE } from "./feed.mjs";
-const DIR = "data/history/", days = new Map();
+const days = new Map();
 const busy = JSON.parse(fs.readFileSync(DIR + "picked.json")).sort((a, b) => b.days - a.days).slice(0, 25);
 await Promise.all(busy.map(async (c) => { for (const b of (await page(c.slug, c.pool, QUOTE[c.quote], "", "solana", 1440)) ?? []) days.set(b.t, Math.min(days.get(b.t) ?? Infinity, b.lo)); }));
 const out = [...days].sort((a, b) => a[0] - b[0]).filter((d) => d[0] >= Date.UTC(2025, 8, 20) / 1000);

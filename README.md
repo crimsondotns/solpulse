@@ -72,4 +72,4 @@ Each buy is compared with two random coins bought on the same bar and sold by th
 
 The bars come from DEX Screener's own chart feed. It is not a documented API and can change at any time. When it stops answering, the app says so and nothing is bought. The machine has to stay awake: trades held while it slept are marked, because nobody was there to sell them.
 
-No wallet, no transactions. View it in the app (`pnpm dev` on the same machine): trades and scores under Paper log, the chart being read in the Bot office. Results are kept in `data/paper5m.db`. Those of the two rules it replaced are in `data/paper5m-old-rules.db`.
+No wallet, no transactions. View it in the app (`pnpm dev` on the same machine): trades and scores under Paper log, the chart being read in the Bot office. Results are kept in `data/paper5m-2.db`; the first run, set aside on 28 Dec 2026, is in `data/paper5m.db`. Those of the two rules it replaced are in `data/paper5m-old-rules.db`.

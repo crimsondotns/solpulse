@@ -1,7 +1,8 @@
 // Daily bars of every coin found, to see which of them traded enough during the exam period.
 import fs from "node:fs";
+import { DIR } from "./period.mjs";
 import { page, stats, QUOTE, SL } from "./feed.mjs";
-const DIR = "data/history/", list = JSON.parse(fs.readFileSync(DIR + "found.json"));
+const list = JSON.parse(fs.readFileSync(DIR + "found.json"));
 const queue = list.filter((p) => !fs.existsSync(`${DIR}daily/${p.baseToken.address}.json`));
 let ok = 0, none = 0;
 const start = Date.now();

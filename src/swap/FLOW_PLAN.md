@@ -110,3 +110,18 @@ file was set aside as `data/paper5m-old-rules.db`. Both can still be scored late
 - *Reported beside it:* signals that were not bought and why (no answer, no route, too costly, too
   late); the result with and without trades held over bars nobody judged; coins 3 to 7 days old on
   their own. No real money before the verdict.
+
+**Started over on 2026-12-28 at the user's request.** The rule in `rule.ts` did not change; the count
+towards the verdict begins again at zero. The first run is kept in `data/paper5m.db` and must be named
+beside any verdict: 5 closed trades of the rule, +22.9, +7.9, -31.4, -44.2 and -56.4%, mean -20.2%, two of
+them sold after the computer had been off for 19 hours. Starting over after losses flatters the new run.
+
+- *Example portfolio:* 2% of its money in each trade instead of a tenth, still at most ten at once and
+  three a bar. This makes losses and gains smaller; it does not make the rule better.
+- *Brake:* at 10% under its best the portfolio buys nothing more and says so in Telegram. Closed losses
+  count at once; with open trades it has to be that low on two bars. It stays stopped until the user
+  starts another run. It is no cap: open trades, up to a fifth of the money, can go on falling.
+- *It may well trip even if the rule works:* the worst falls at a tenth each were 84 and 58 points of the
+  starting money in the two tests, very roughly 17 and 12 at 2%.
+- *The verdict is untouched:* every signal is still recorded at the same $100, in the portfolio or not.
+  Once the brake is on, trades outside the portfolio are not sent to Telegram.

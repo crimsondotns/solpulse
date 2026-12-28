@@ -18,4 +18,4 @@ data/*.db-*
 data/coingecko.json
 data/telegram.json
 data/telegram-sent.json
-data/history/
+data/history*/

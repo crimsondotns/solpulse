@@ -13,7 +13,9 @@ const LATE_SEC = 300; // the test bought one bar later; after that the price is 
 const MAX_COST_PCT = 3; // buying and selling straight back, fees included
 const CONTROLS = 2; // random coins bought beside each of the rule's, to compare it with
 const CONTROL_TRIES = 6;
-const BOOK_SLOTS = 10; // the example portfolio: a tenth of the money in each trade
+const BOOK_SLOTS = 10; // the example portfolio: this many trades at once
+const BOOK_SHARE = 0.02; // of its money in each
+export const BRAKE_PCT = -10; // this far under its best, it buys nothing more
 const BOOK_PER_BAR = 3; // coins fall together, so it never fills up on a single bar
 
 /** RANDOM coins pass the same checks except the fall itself, and are sold the same way. */
@@ -89,6 +91,8 @@ export class PaperStore {
       );
       -- Bars the rule was run on, to know how many days it really ran.
       CREATE TABLE IF NOT EXISTS bars (t INTEGER PRIMARY KEY, ready INTEGER NOT NULL);
+      -- When the example portfolio stopped buying. It stays stopped, also after a restart.
+      CREATE TABLE IF NOT EXISTS brake (at INTEGER PRIMARY KEY, fallPct REAL NOT NULL);
     `);
   }
 
@@ -134,6 +138,15 @@ export class PaperStore {
     this.db.prepare("INSERT OR REPLACE INTO bars VALUES (?, ?)").run(barEnd, ready);
   }
 
+  /** When the example portfolio stopped buying; null while it may buy. */
+  brakedAt(): number | null {
+    return (this.db.prepare("SELECT MIN(at) at FROM brake").get() as { at: number | null }).at;
+  }
+
+  brake(at: number, fallPct: number): void {
+    this.db.prepare("INSERT OR IGNORE INTO brake VALUES (?, ?)").run(at, fallPct);
+  }
+
   barsRun(): number {
     return (this.db.prepare("SELECT COUNT(*) n FROM bars").get() as { n: number }).n;
   }
@@ -144,6 +157,8 @@ export class PaperStore {
 }
 
 export class PaperTrader {
+  private underAt: number | null = null; // the bar on which the portfolio was first seen too low
+
   constructor(
     private readonly quoter: Quoter,
     private readonly store: PaperStore,
@@ -158,9 +173,14 @@ export class PaperTrader {
   async enter(readings: Reading[], barEnd: number): Promise<void> {
     // In random order, so the example portfolio does not favour whichever coin is listed first.
     const signals = readings.filter((r) => r.signal && !this.store.busy("RULE", r.mint, barEnd));
+    // After an outage its open trades have old prices: it waits until they have been judged again.
+    const blind = this.store
+      .trades()
+      .some((t) => t.book && t.status === "open" && t.judgedBar < barEnd - BAR_SEC);
+    const stopped = blind || this.store.brakedAt() !== null;
     let booked = 0;
     while (signals.length) {
-      const book = booked < BOOK_PER_BAR && this.store.bookOpen() < BOOK_SLOTS;
+      const book = !stopped && booked < BOOK_PER_BAR && this.store.bookOpen() < BOOK_SLOTS;
       if ((await this.buy("RULE", this.draw(signals), barEnd, book)) && book) booked++;
     }
   }
@@ -178,6 +198,26 @@ export class PaperTrader {
     for (let tries = rule * CONTROL_TRIES; missing > 0 && tries > 0 && pool.length; tries--)
       if (await this.buy("RANDOM", this.draw(pool), barEnd, false)) missing--;
     if (missing > 0) this.log(`[paper] ${missing} random coin(s) short on this bar`);
+  }
+
+  /**
+   * Stops the example portfolio once it is BRAKE_PCT under its best, and returns the fall when that
+   * has just happened. Closed trades count at once. With the open ones it has to be that low on two
+   * bars, as one bad quote is not a loss. The rule is still recorded, and open trades are still sold.
+   */
+  guard(barEnd: number): number | null {
+    if (this.store.brakedAt() !== null) return null;
+    const trades = this.store.trades();
+    // What has no route now is worth nothing until it has one again.
+    const { fallPct } = book(trades.map((t) => (t.strikes ? { ...t, markPct: -100 } : t)));
+    const closed = book(trades.filter((t) => t.closedAt !== null)).fallPct;
+    if (fallPct > BRAKE_PCT) this.underAt = null;
+    else this.underAt ??= barEnd;
+    const twice = this.underAt !== null && barEnd > this.underAt;
+    if (closed > BRAKE_PCT && !twice) return null;
+    this.store.brake(this.clock(), fallPct);
+    this.log(`[paper] portfolio ${fallPct.toFixed(1)}% under its best: no more buys`);
+    return fallPct;
   }
 
   private draw(from: Reading[]): Reading {
@@ -303,14 +343,19 @@ export function stats(trades: Trade[], grp: Group) {
 }
 
 /**
- * The rule as one portfolio: a tenth of the money in each trade it had room for. Open trades count at
- * what they would sell for now.
+ * The rule as one portfolio: BOOK_SHARE of the money in each trade it had room for. Open trades count
+ * at what they would sell for now, all together. `fallPct` is how far it is under its best.
  */
-export function book(trades: Trade[]): { trades: number; resultPct: number; worstFallPct: number } {
+export function book(trades: Trade[]): {
+  trades: number;
+  resultPct: number;
+  fallPct: number;
+  worstFallPct: number;
+} {
   const mine = trades.filter((t) => t.book);
   const events = mine.flatMap((t) => [
     { at: t.loggedAt, t, buy: true },
-    { at: t.closedAt ?? Infinity, t, buy: false },
+    ...(t.closedAt === null ? [] : [{ at: t.closedAt, t, buy: false }]),
   ]);
   events.sort((a, b) => (a.at === b.at ? Number(a.buy) - Number(b.buy) : a.at - b.at));
   const size = new Map<number, number>();
@@ -319,14 +364,21 @@ export function book(trades: Trade[]): { trades: number; resultPct: number; wors
   let worst = 0;
   for (const { t, buy } of events) {
     if (buy) {
-      size.set(t.id, money / BOOK_SLOTS);
+      size.set(t.id, money * BOOK_SHARE);
       continue;
     }
     money += size.get(t.id)! * (t.markPct / 100);
     peak = Math.max(peak, money);
     worst = Math.min(worst, money / peak - 1);
   }
-  return { trades: mine.length, resultPct: (money - 1) * 100, worstFallPct: worst * 100 };
+  for (const t of mine) if (t.closedAt === null) money += size.get(t.id)! * (t.markPct / 100);
+  const fall = Math.min(0, money / peak - 1);
+  return {
+    trades: mine.length,
+    resultPct: (money - 1) * 100,
+    fallPct: fall * 100,
+    worstFallPct: Math.min(worst, fall) * 100,
+  };
 }
 
 /** How much of what VERDICT asks for has been collected. Days are days it really ran. */
@@ -351,6 +403,6 @@ export interface PaperSnapshot {
   charts: (Chart & { profile: Profile })[];
   stats: Record<Group, ReturnType<typeof stats>>;
   progress: typeof VERDICT;
-  book: ReturnType<typeof book>;
+  book: ReturnType<typeof book> & { braked: boolean };
   trades: (Trade & { entryMcap: number | null })[];
 }

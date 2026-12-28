@@ -1,7 +1,8 @@
 // Which coins to fetch in 5-minute bars: memecoins with a day of $50k+ traded at 3+ days old inside the exam period.
 import fs from "node:fs";
+import { DIR, FROM, TO } from "./period.mjs";
 import { MemeList } from "../../src/swap/memes.ts";
-const DIR = "data/history/", DAY = 86400, FROM = Date.UTC(2025, 9, 1) / 1000, TO = Date.UTC(2026, 4, 29) / 1000;
+const DAY = 86400;
 const memes = new MemeList("data/coingecko.json"), out: any[] = [], skipped: string[] = [], late: number[] = [];
 for (const p of JSON.parse(fs.readFileSync(DIR + "found.json", "utf8"))) {
   const mint = p.baseToken.address, file = `${DIR}daily/${mint}.json`;

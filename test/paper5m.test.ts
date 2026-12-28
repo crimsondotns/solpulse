@@ -406,6 +406,7 @@ describe("5m paper trader", () => {
     const { store, trader, at } = setup(() => 99_000_000n);
     for (let n = 1; n <= 5; n++) {
       at(n * 300 + 10);
+      await trader.judge(n * 300, new Map());
       await trader.enter(
         ["a", "b", "c", "d"].map((x) => signal(x + n)),
         n * 300,
@@ -417,17 +418,80 @@ describe("5m paper trader", () => {
     expect(trades.filter((t) => t.book)).toHaveLength(10);
   });
 
-  it("puts a tenth of the money in each trade of the example portfolio", () => {
+  it("puts 2% of the money in each trade of the example portfolio", () => {
     const trade = (id: number, loggedAt: number, closedAt: number | null, markPct: number) =>
       ({ id, loggedAt, closedAt, markPct, book: 1 }) as Trade;
     const closed = [trade(1, 0, 10, 20), trade(2, 0, 20, -20)];
     const result = book(closed);
     expect(result.trades).toBe(2);
     expect(result.resultPct).toBeCloseTo(0);
-    expect(result.worstFallPct).toBeCloseTo((1 / 1.02 - 1) * 100);
+    expect(result.worstFallPct).toBeCloseTo(-0.4);
+    expect(result.fallPct).toBeCloseTo(-0.4);
     // An open trade counts at what it would sell for now.
-    expect(book([...closed, trade(3, 30, null, 10)]).resultPct).toBeCloseTo(1);
-    expect(book([])).toEqual({ trades: 0, resultPct: 0, worstFallPct: 0 });
+    expect(book([...closed, trade(3, 30, null, 10)]).resultPct).toBeCloseTo(0.2, 1);
+    // Open ones count together, so a winner among them is no peak to fall from.
+    expect(book([trade(1, 0, null, 50), trade(2, 0, null, -50)]).fallPct).toBeCloseTo(0);
+    expect(book([])).toEqual({ trades: 0, resultPct: 0, fallPct: 0, worstFallPct: 0 });
+  });
+
+  /** Ten open trades of the portfolio, bought at 300 to 1200. */
+  const full = async (value: () => bigint | null) => {
+    const all = setup(value);
+    const coins: string[] = [];
+    for (let n = 1; n <= 4; n++) {
+      const now = ["a", "b", "c"].map((x) => x + n);
+      all.at(n * 300 + 10);
+      await all.trader.judge(n * 300, new Map(coins.map((m) => [m, 50])));
+      await all.trader.enter(now.map(signal), n * 300);
+      coins.push(...now);
+    }
+    const judge = async (barEnd: number) => {
+      all.at(barEnd + 10);
+      await all.trader.judge(barEnd, new Map(coins.map((m) => [m, 50])));
+      return all.trader.guard(barEnd);
+    };
+    return { ...all, judge };
+  };
+
+  it("stops the portfolio 10% under its best, for good, and goes on recording the rule", async () => {
+    let value = 99_000_000n;
+    const { store, trader, judge } = await full(() => value);
+    expect(store.trades().filter((t) => t.book)).toHaveLength(10);
+    expect(await judge(1500)).toBeNull();
+
+    value = 40_000_000n; // all are sold at the stop, 60% down
+    expect(await judge(1800)).toBeLessThan(-10);
+    expect(store.brakedAt()).toBe(1810);
+    expect(await judge(2100)).toBeNull(); // said once
+
+    value = 99_000_000n;
+    await trader.enter([signal("z")], 2100);
+    expect(store.trades()[0]).toMatchObject({ mint: "z", status: "open", book: 0 });
+  });
+
+  it("does not stop for one bad answer, but does when nothing can be sold on two bars", async () => {
+    let value = 99_000_000n;
+    const { store, judge } = await full(() => value);
+    value = 0n;
+    expect(await judge(1500)).toBeNull();
+    value = 99_000_000n;
+    expect(await judge(1800)).toBeNull();
+    value = 0n;
+    expect(await judge(2100)).toBeNull();
+    expect(await judge(2100)).toBeNull(); // the same bar again
+    expect(await judge(2400)).toBeLessThan(-10);
+    expect(store.trades().every((t) => t.status === "open")).toBe(true);
+  });
+
+  it("takes nothing into the portfolio after an outage until its trades are judged again", async () => {
+    const { store, trader, at } = setup(() => 99_000_000n);
+    await trader.enter([signal("a")], 300);
+    at(3010);
+    await trader.enter([signal("b")], 3000);
+    await trader.judge(3000, ended(50));
+    at(3310);
+    await trader.enter([signal("c")], 3300);
+    expect(store.trades().map((t) => t.mint + t.book)).toEqual(["c1", "b0", "a1"]);
   });
 
   it("counts trades, coins and days it really ran towards the verdict", () => {

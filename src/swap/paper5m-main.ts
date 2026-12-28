@@ -51,7 +51,7 @@ const flow = new Database(at(process.env.FLOW_DB_PATH || "./data/flow.db"), {
   readonly: true,
   fileMustExist: true,
 });
-const store = new PaperStore(at(process.env.PAPER_DB_PATH || "./data/paper5m.db"));
+const store = new PaperStore(at(process.env.PAPER_DB_PATH || "./data/paper5m-2.db"));
 const market = new LiveMarket(
   new SolanaRpcClient(config.solanaRpcUrl),
   config.jupiterQuoteUrl,
@@ -75,7 +75,11 @@ const trader = new PaperTrader(
   undefined,
   undefined,
   undefined,
-  (t, soldAt) => void alerts.trade(t, soldAt),
+  (t, soldAt) => {
+    // Once the portfolio has stopped, signals are only recorded: nobody should follow them.
+    const stopped = store.brakedAt();
+    if (t.book || stopped === null || t.loggedAt < stopped) void alerts.trade(t, soldAt);
+  },
 );
 const feed = new BarFeed();
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -265,7 +269,7 @@ await new Promise<void>((resolve) => {
       charts: charts.map((c) => ({ ...c, profile: profileOf(c.mint) })),
       stats: { RULE: stats(trades, "RULE"), RANDOM: stats(trades, "RANDOM") },
       progress: progress(trades, store.barsRun()),
-      book: book(trades),
+      book: { ...book(trades), braked: store.brakedAt() !== null },
       trades: trades.map((t) => ({ ...t, entryMcap: entryMcap(t) })),
     };
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(snapshot));
@@ -291,6 +295,8 @@ for (;;) {
     }
     // Between bars this only asks again for the sell quotes that were not answered.
     await trader.judge(barAt, new Map(readings.map((r) => [r.mint, r.traded ? r.rsi14 : null])));
+    const fall = trader.guard(barAt);
+    if (fall !== null) void alerts.braked(fall);
     if (ended) {
       await trader.compare(readings, barEnd);
       charts = wall();

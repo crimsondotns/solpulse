@@ -1,6 +1,7 @@
 // Which coins' bars are too incomplete to score, by day against the daily bars. Looks at volume only.
 import fs from "node:fs";
-const DIR = "data/history/", DAY = 86400, J = (f) => JSON.parse(fs.readFileSync(DIR + f)), out = [];
+import { DIR } from "./period.mjs";
+const DAY = 86400, J = (f) => JSON.parse(fs.readFileSync(DIR + f)), out = [];
 let days = 0, short = 0, coins = 0, missing = 0;
 for (const c of J("picked.json")) {
   if (!fs.existsSync(`${DIR}bars/${c.mint}.json`)) { missing++; continue; }
