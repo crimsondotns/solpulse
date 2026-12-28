@@ -1432,7 +1432,7 @@ body:has(.glass.telegram) .dialog.settings {
 
 .tape-row {
   display: grid;
-  grid-template-columns: minmax(18rem, 1fr) repeat(4, 6.75rem) 8.25rem 7rem 6rem 7rem 5rem 6.5rem;
+  grid-template-columns: minmax(18rem, 1fr) repeat(4, 6.75rem) 8.25rem 7rem 6rem 7rem 5rem 8rem;
   align-items: stretch;
   width: max-content;
   min-width: 100%;
@@ -1473,8 +1473,7 @@ body:has(.glass.telegram) .dialog.settings {
 }
 
 .tape-head > .tape-pair,
-.tape-head > .tape-num,
-.tape-head > .tape-links {
+.tape-head > .tape-num {
   position: sticky;
   top: 0;
   z-index: 4;
@@ -1483,7 +1482,6 @@ body:has(.glass.telegram) .dialog.settings {
 
 .tape-pair,
 .tape-num,
-.tape-links,
 .tape-empty {
   display: flex;
   align-items: center;
@@ -1512,10 +1510,6 @@ body:has(.glass.telegram) .dialog.settings {
   font-variant-numeric: tabular-nums;
 }
 
-.tape-links {
-  justify-content: flex-end;
-}
-
 .tape-empty {
   grid-column: 1 / -1;
   white-space: normal;
@@ -1538,8 +1532,7 @@ body:has(.glass.telegram) .dialog.settings {
 }
 
 .tape-row:not(.tape-head):hover .tape-pair,
-.tape-row:not(.tape-head):hover .tape-num,
-.tape-row:not(.tape-head):hover .tape-links {
+.tape-row:not(.tape-head):hover .tape-num {
   background: var(--color-row);
 }
 

@@ -5,7 +5,7 @@ import { deltaTone, formatAge, formatCount, formatPct, formatPrice, formatUsd, t
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
 import { CHAIN_IDS, CHAINS, dexUrl, splitCoin, type ChainId } from "@/lib/solpulse/chains";
-import { ChainIcon, CopyAddressButton, OutboundLink, PairLink, PairSocials, TokenAvatar, TokenLinks } from "./primitives";
+import { ChainIcon, CopyAddressButton, OutboundLink, PairLink, PairSocials, TokenAvatar } from "./primitives";
 import { limitsOf, loadFilter, passes, saveFilter, type PairFilter } from "@/lib/solpulse/pair-filter";
 import { PairFilterButton } from "./pair-filter";
 import { PairPage } from "./pair-page";
@@ -24,6 +24,7 @@ const SORT_KEYS = [
   "traders24h",
   "liquidityUsd",
   "poolAgeDays",
+  "marketCapUsd",
 ] as const;
 type SortKey = (typeof SORT_KEYS)[number];
 const USUAL: Sort<SortKey> = { key: "liquidityUsd", desc: true };
@@ -246,7 +247,7 @@ export function LiveFeed(props: LiveFeedProps) {
                 <SortHead label={t.traders} title={t.tradersTitle} active={sortKey === "traders24h"} onClick={() => toggleSort("traders24h")} icon={SortIcon} />
                 <SortHead label={t.liquidity} active={sortKey === "liquidityUsd"} onClick={() => toggleSort("liquidityUsd")} icon={SortIcon} />
                 <SortHead label={t.age} active={sortKey === "poolAgeDays"} onClick={() => toggleSort("poolAgeDays")} icon={SortIcon} />
-                <div className="tape-links" role="columnheader">{t.links}</div>
+                <SortHead label={t.marketCap} active={sortKey === "marketCapUsd"} onClick={() => toggleSort("marketCapUsd")} icon={SortIcon} />
               </div>
               {rows.length === 0 ? (
                 <div className="tape-row" role="row">
@@ -321,8 +322,8 @@ function TapeSkeleton() {
           <div className="tape-num">
             <span className="shimmer h-3 w-10 rounded-full" />
           </div>
-          <div className="tape-links">
-            <span className="shimmer size-4 rounded-full" />
+          <div className="tape-num">
+            <span className="shimmer h-3 w-14 rounded-full" />
           </div>
         </div>
       ))}
@@ -422,9 +423,7 @@ const TokenRow = memo(function TokenRow({
       <div className="tape-num text-mute" role="cell">{formatCount(token.traders24h)}</div>
       <div className="tape-num text-mute" role="cell">{formatUsd(token.liquidityUsd)}</div>
       <div className="tape-num text-mute" role="cell">{formatAge(token.poolAgeDays, lang)}</div>
-      <div className="tape-links" role="cell">
-        <TokenLinks mint={token.mint} pairUrl={token.pairUrl} />
-      </div>
+      <div className="tape-num text-mute" role="cell">{token.marketCapUsd > 0 ? formatUsd(token.marketCapUsd) : "—"}</div>
     </div>
   );
 });
