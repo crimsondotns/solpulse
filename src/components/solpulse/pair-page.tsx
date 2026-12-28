@@ -15,10 +15,12 @@ import { swapSolForMint } from "@/lib/solpulse/swap";
 import { useTheme } from "@/lib/solpulse/theme";
 import { addressFor, familyOf, useWallet } from "@/lib/solpulse/wallet";
 import { PairHeader } from "./pair-header";
+import type { Surge } from "@/swap/surge";
 import { ConfirmDialog } from "./confirm";
 
 interface PairPageProps {
   token: LiveTokenSnapshot;
+  surge?: Surge;
   event: TriggerEvent | null;
   notice: string | null;
   onSnipe: () => void;
@@ -58,7 +60,7 @@ export function PairPage(props: PairPageProps) {
 
   return (
     <div className="panel-in flex h-full min-h-0 flex-col">
-      <PairHeader token={token} order={<OrderButton {...props} />} />
+      <PairHeader token={token} surge={props.surge} order={<OrderButton {...props} />} />
 
       <div className="min-h-0 flex-1 overflow-y-auto [container-type:size]">
         {/* Exactly one screen: the chart takes the height that is left. */}

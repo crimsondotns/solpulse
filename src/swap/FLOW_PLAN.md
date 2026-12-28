@@ -125,3 +125,11 @@ them sold after the computer had been off for 19 hours. Starting over after loss
   starting money in the two tests, very roughly 17 and 12 at 2%.
 - *The verdict is untouched:* every signal is still recorded at the same $100, in the portfolio or not.
   Once the brake is on, trades outside the portfolio are not sent to Telegram.
+
+**Unusual-volume marks, added 2026-12-28 at the user's request.** `surge.ts` marks a Solana coin when
+volume comes in (5 times the usual five minutes, 60% buys, 20 traders, 10% organic) or looks made up (hardly
+any organic volume, from under 10 traders or 6+ trades each). The limits come from how often they rang in
+the first two recorded days, about 17 times a day for the first kind; nobody looked at what prices did
+next. They are shown in the app only: the paper trader ignores them. To be scored after 2027-01-14 with the
+rest, with these limits as they stand: does a coin rise 10% before falling 5% within 4 hours more often
+after a mark than at random minutes of the same coins and days, and does buying then beat its costs?

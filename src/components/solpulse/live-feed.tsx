@@ -11,6 +11,9 @@ import { PairFilterButton } from "./pair-filter";
 import { PairPage } from "./pair-page";
 import { useSavedSort, type Sort } from "@/lib/solpulse/saved-sort";
 import { Sheet } from "./sheet";
+import { SurgeMark } from "./surge-mark";
+import { useSurges } from "@/lib/solpulse/use-surges";
+import type { Surge } from "@/swap/surge";
 
 const SORT_KEYS = [
   "change1mPct",
@@ -47,6 +50,7 @@ export function LiveFeed(props: LiveFeedProps) {
     onSnipe,
   } = props;
 
+  const surges = useSurges();
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [savedSort, setSort] = useSavedSort("pairs", SORT_KEYS);
@@ -149,6 +153,7 @@ export function LiveFeed(props: LiveFeedProps) {
     return (
       <PairPage
         token={opened}
+        surge={surges[opened.mint]}
         event={events.find((item) => item.mint === opened.mint) ?? null}
         notice={notice}
         onSnipe={() => onSnipe(opened.mint)}
@@ -262,6 +267,7 @@ export function LiveFeed(props: LiveFeedProps) {
                     token={token}
                     flash={flash[token.mint]}
                     signal={recentSignals.has(token.mint)}
+                    surge={surges[token.mint]}
                     onOpen={onOpen}
                   />
                 ))
@@ -367,12 +373,14 @@ const TokenRow = memo(function TokenRow({
   token,
   flash,
   signal,
+  surge,
   onOpen,
 }: {
   rank: number;
   token: LiveTokenSnapshot;
   flash?: "up" | "down";
   signal: boolean;
+  surge?: Surge;
   onOpen: (mint: string) => void;
 }) {
   const { t, lang } = useI18n();
@@ -388,6 +396,7 @@ const TokenRow = memo(function TokenRow({
         <div className="min-w-0 flex-1 overflow-hidden">
           <p className="flex min-w-0 items-center gap-1 font-medium">
             <PairLink mint={token.mint} onOpen={onOpen} className="truncate" data-tip={token.symbol}>{token.symbol}</PairLink>
+            <SurgeMark surge={surge} className="size-3.5" />
             {status === "signal" ? <span className="shrink-0 font-normal text-up">{t.signal}</span> : null}
             {status === "warming" ? <span className="shrink-0 font-normal text-warn">{t.warming}</span> : null}
           </p>

@@ -37,12 +37,14 @@ import {
   type Reading,
 } from "./rule.js";
 import type { Candle } from "./strategy.js";
+import { surge, type Flow, type Surge } from "./surge.js";
 
 const PORT = Number(process.env.PAPER_PORT || 8790);
 const TICK_MS = 15_000;
 const SETTLE_SEC = 10; // a finished bar was final in the feed within 2 seconds
 const STALE_SEC = 180; // the recorder writes once a minute
 const READERS = 6;
+const SURGE_SEC = 900; // how long unusual volume stays marked
 const WALL = 5; // coins the office takes turns to draw
 
 const at = (file: string) => path.resolve(process.cwd(), file);
@@ -238,6 +240,25 @@ function entryMcap(trade: Trade): number | null {
   return mcap;
 }
 
+const recentFlow = flow.prepare("SELECT * FROM snaps WHERE mint = ? AND t >= ? ORDER BY t DESC");
+let surgesAt = 0;
+let surges: Record<string, Surge> = {};
+/** The newest unusual volume of each coin; worked out once for each round of the recorder. */
+function readSurges(): Record<string, Surge> {
+  const newest = lastSnapshot();
+  if (newest === surgesAt) return surges;
+  surgesAt = newest;
+  surges = {};
+  for (const { mint } of recorded.all() as { mint: string }[])
+    for (const row of recentFlow.all(mint, newest - SURGE_SEC) as Flow[]) {
+      const found = surge(row);
+      if (!found) continue;
+      surges[mint] = found;
+      break;
+    }
+  return surges;
+}
+
 let barAt = 0;
 let charts: Chart[] = [];
 
@@ -270,6 +291,7 @@ await new Promise<void>((resolve) => {
       stats: { RULE: stats(trades, "RULE"), RANDOM: stats(trades, "RANDOM") },
       progress: progress(trades, store.barsRun()),
       book: { ...book(trades), braked: store.brakedAt() !== null },
+      surges: readSurges(),
       trades: trades.map((t) => ({ ...t, entryMcap: entryMcap(t) })),
     };
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(snapshot));

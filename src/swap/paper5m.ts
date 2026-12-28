@@ -6,6 +6,7 @@ import Database from "better-sqlite3";
 import type { Quoter } from "./quoter.js";
 import { BAR_SEC, exit, type Chart, type Reading, type VERDICT } from "./rule.js";
 import { STAKE_USD } from "./signals.js";
+import type { Surge } from "./surge.js";
 import type { TokenSocial } from "../lib/solpulse/types.js";
 
 const NO_ROUTE_BARS = 6; // half an hour of answers that say it cannot be sold
@@ -404,5 +405,6 @@ export interface PaperSnapshot {
   stats: Record<Group, ReturnType<typeof stats>>;
   progress: typeof VERDICT;
   book: ReturnType<typeof book> & { braked: boolean };
+  surges: Record<string, Surge>; // by coin; the trader itself ignores them
   trades: (Trade & { entryMcap: number | null })[];
 }

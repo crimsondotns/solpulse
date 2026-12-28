@@ -4,14 +4,18 @@ import type { LiveTokenSnapshot } from "@/lib/solpulse/types";
 import { deltaTone, formatPct, formatPrice, toneClass } from "@/lib/solpulse/format";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { CHAINS, dexUrl, splitCoin } from "@/lib/solpulse/chains";
+import { SurgeMark } from "./surge-mark";
+import type { Surge } from "@/swap/surge";
 import { OutboundLink, SocialGlyph, TokenAvatar, copyText } from "./primitives";
 
 /** Who the coin is, where to read about it and what it costs. `order` is the button that buys. */
 export function PairHeader({
   token,
+  surge,
   order,
 }: {
   token: LiveTokenSnapshot;
+  surge?: Surge;
   order: ReactNode;
 }) {
   const { t } = useI18n();
@@ -26,15 +30,18 @@ export function PairHeader({
           <TokenAvatar symbol={token.symbol} mint={token.mint} size="size-10 @4xl:size-15" />
           <div className="min-w-0 flex-1 pl-1">
             <div className="flex min-w-0 flex-col @4xl:flex-row @4xl:items-baseline @4xl:gap-2.5">
-              <h1
-                className="truncate text-lg font-medium leading-7 @4xl:text-2xl"
-                data-tip={quote ? `${symbol} / ${quote}` : symbol}
-              >
-                {symbol}
-                {quote ? (
-                  <span className="text-[0.75em] font-normal text-mute"> / {quote}</span>
-                ) : null}
-              </h1>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h1
+                  className="truncate text-lg font-medium leading-7 @4xl:text-2xl"
+                  data-tip={quote ? `${symbol} / ${quote}` : symbol}
+                >
+                  {symbol}
+                  {quote ? (
+                    <span className="text-[0.75em] font-normal text-mute"> / {quote}</span>
+                  ) : null}
+                </h1>
+                <SurgeMark surge={surge} className="size-4 @4xl:size-5" />
+              </div>
               {name ? (
                 <span className="truncate text-sm text-mute" data-tip={name}>
                   {name}

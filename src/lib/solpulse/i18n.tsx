@@ -97,6 +97,10 @@ const COPY = {
       judgeDone: "{count} trades closed",
       judgeIdle: "Nothing to judge yet",
     },
+    surge: {
+      in: "Volume coming in: {usd} in 5 minutes, {times}x the usual, {buy}% of it buys, {traders} traders (at {time}). It does not mean the price will rise.",
+      pumped: "Volume may be made up: {usd} in 5 minutes from {traders} traders and {trades} trades, hardly any of it seen as real people (at {time})",
+    },
     bot: {
       title: "5-minute paper trader",
       hint: "How it trades",
@@ -393,6 +397,10 @@ const COPY = {
       judgeBusy: "เฝ้าอยู่ {count} ไม้",
       judgeDone: "จบแล้ว {count} ไม้",
       judgeIdle: "ยังไม่มีไม้ให้ตัดสิน",
+    },
+    surge: {
+      in: "วอลุ่มวิ่งเข้า: {usd} ใน 5 นาที มากกว่าปกติ {times} เท่า เป็นแรงซื้อ {buy}% จาก {traders} คน (เวลา {time}) ไม่ได้แปลว่าราคาจะขึ้น",
+      pumped: "อาจมีคนปั่นวอลุ่ม: {usd} ใน 5 นาที มาจาก {traders} กระเป๋า {trades} รายการ แทบไม่พบแรงซื้อขายจากคนจริง (เวลา {time})",
     },
     bot: {
       title: "เทรดจำลอง 5 นาที",
