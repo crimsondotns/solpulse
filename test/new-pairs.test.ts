@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isCoinId } from "../src/lib/solpulse/chains.js";
 import { rowsFromApi, type ApiPair } from "../src/lib/solpulse/dexscreener.server.js";
-import { buyPct, passesNew, risksOf } from "../src/lib/solpulse/new-pairs.js";
+import { buyPct, risksOf } from "../src/lib/solpulse/new-pairs.js";
 import type { DexRow } from "../src/lib/solpulse/types.js";
 
 const row = (own: Partial<DexRow>) =>
@@ -28,14 +28,6 @@ describe("new pairs", () => {
     ]);
     expect(buyPct(row({}))).toBe(60);
     expect(buyPct(row({ buys1h: 0, sells1h: 0 }))).toBeNull();
-  });
-
-  it("hides by the same limits it marks with", () => {
-    expect(passesNew(row({}), ["noThin", "buyLead", "noDump"])).toBe(true);
-    expect(passesNew(row({ liquidityUsd: 1 }), ["noThin"])).toBe(false);
-    expect(passesNew(row({ buys1h: 4 }), ["buyLead"])).toBe(false);
-    expect(passesNew(row({ change1hPct: -25 }), ["noDump"])).toBe(false);
-    expect(passesNew(row({ change1hPct: null }), ["noDump"])).toBe(true);
   });
 
   it("reads the official API: our chains only, each coin once with its deepest pool", () => {

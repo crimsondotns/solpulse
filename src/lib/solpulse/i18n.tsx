@@ -46,11 +46,6 @@ const COPY = {
         dump: "Falling hard: {pct} in 1h",
         boost: "Paid boost: {n}",
       },
-      filters: {
-        noThin: "Hide thin liquidity",
-        buyLead: "More buys than sells, 1h",
-        noDump: "Hide falls over 25%, 1h",
-      },
     },
     paperLog: "Paper log",
     office: "Bot office",
@@ -383,11 +378,6 @@ const COPY = {
         selling: "ขายมากกว่าซื้อใน 1 ชม.",
         dump: "ร่วงแรง {pct} ใน 1 ชม.",
         boost: "จ่ายเงินโปรโมต {n} Boost",
-      },
-      filters: {
-        noThin: "ซ่อนสภาพคล่องบาง",
-        buyLead: "ซื้อมากกว่าขายใน 1 ชม.",
-        noDump: "ซ่อนที่ร่วงเกิน 25% ใน 1 ชม.",
       },
     },
     paperLog: "เทรดจำลอง",

@@ -60,10 +60,10 @@ export function LiveFeed(props: LiveFeedProps) {
   const [chain, setChain] = useState<ChainId | null>(null);
   const [filter, setFilter] = useState<PairFilter>({});
   // After the first draw, which has to match the page the server sent.
-  useEffect(() => setFilter(loadFilter()), []);
+  useEffect(() => setFilter(loadFilter("pairs")), []);
   const changeFilter = (next: PairFilter) => {
     setFilter(next);
-    saveFilter(next);
+    saveFilter("pairs", next);
   };
   const prevPrices = useRef<Map<string, number>>(new Map());
   const [flash, setFlash] = useState<Record<string, "up" | "down">>({});
@@ -162,7 +162,7 @@ export function LiveFeed(props: LiveFeedProps) {
     <div className="flex h-full min-h-0 flex-col">
       <h1 className="sr-only">{t.pairs}</h1>
       <ListBar chain={chain} onChain={setChain} query={query} onQuery={setQuery}>
-        <PairFilterButton filter={filter} onChange={changeFilter} shown={rows.length} total={tokens.length} />
+        <PairFilterButton list="pairs" filter={filter} onChange={changeFilter} shown={rows.length} total={tokens.length} />
       </ListBar>
 
       <div className="panel-in flex min-h-0 flex-1 flex-col gap-6 overflow-hidden px-4 py-6 md:px-8">

@@ -5,6 +5,7 @@ import {
   FILTER_KEYS,
   limitsOf,
   readAmount,
+  type FilteredList,
   type FilterKey,
   type PairFilter,
 } from "@/lib/solpulse/pair-filter";
@@ -14,8 +15,10 @@ type Range = NonNullable<PairFilter[FilterKey]>;
 const NO_RANGE: Range = { min: "", max: "" };
 const SHORT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 
+type Ready = Record<FilterKey, [side: "min" | "max", amount: string][]>;
+
 /** One press sets one of these. The list already starts at $100K of liquidity and 3 days of age. */
-const READY: Record<FilterKey, [side: "min" | "max", amount: string][]> = {
+const READY: Ready = {
   liquidityUsd: ["250k", "500k", "1m", "2.5m", "5m", "10m"].map((x) => ["min", x]),
   marketCapUsd: ["500k", "1m", "5m", "10m", "50m", "100m"].map((x) => ["min", x]),
   volume24hUsd: ["50k", "100k", "250k", "500k", "1m", "5m"].map((x) => ["min", x]),
@@ -62,13 +65,31 @@ const READY: Record<FilterKey, [side: "min" | "max", amount: string][]> = {
   ],
 };
 
+/** New pairs start at $10K of liquidity and are at most 3 days old. */
+const READY_NEW: Ready = {
+  ...READY,
+  liquidityUsd: ["20k", "30k", "50k", "100k", "250k", "500k"].map((x) => ["min", x]),
+  marketCapUsd: ["20k", "50k", "100k", "500k", "1m", "5m"].map((x) => ["min", x]),
+  volume24hUsd: ["10k", "50k", "100k", "250k", "500k", "1m"].map((x) => ["min", x]),
+  poolAgeDays: [
+    ["max", "0.25"],
+    ["max", "0.5"],
+    ["max", "1"],
+    ["min", "0.25"],
+    ["min", "0.5"],
+    ["min", "1"],
+  ],
+};
+
 /** The button beside the search box, with how many limits are set, and the dialog it opens. */
 export function PairFilterButton({
+  list,
   filter,
   onChange,
   shown,
   total,
 }: {
+  list: FilteredList;
   filter: PairFilter;
   onChange: (filter: PairFilter) => void;
   shown: number;
@@ -130,7 +151,7 @@ export function PairFilterButton({
             {FILTER_KEYS.map((key) => (
               <Section
                 key={key}
-                id={key}
+                ready={(list === "new" ? READY_NEW : READY)[key]}
                 label={names[key][0]}
                 unit={names[key][1]}
                 range={filter[key] ?? NO_RANGE}
@@ -160,13 +181,13 @@ export function PairFilterButton({
 
 /** One folded row: ready-made limits and the two amounts to type. Opening one closes the others. */
 function Section({
-  id,
+  ready: choices,
   label,
   unit,
   range,
   onChange,
 }: {
-  id: FilterKey;
+  ready: Ready[FilterKey];
   label: string;
   unit: string;
   range: Range;
@@ -191,7 +212,7 @@ function Section({
         <ChevronDown className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </summary>
       <div className="pair-filter-ready">
-        {READY[id].map(([side, amount]) => {
+        {choices.map(([side, amount]) => {
           const ready = { ...NO_RANGE, [side]: amount };
           const on = range.min === ready.min && range.max === ready.max;
           return (

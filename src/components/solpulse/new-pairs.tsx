@@ -1,15 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronsDown,
-  Droplet,
-  SlidersHorizontal,
-  Star,
-  TrendingDown,
-  Zap,
-} from "lucide-react";
-import { splitCoin, type ChainId } from "@/lib/solpulse/chains";
+import { ArrowDown, ArrowUp, ChevronsDown, Droplet, Star, TrendingDown, Zap } from "lucide-react";
+import { isCoinId, splitCoin, type ChainId } from "@/lib/solpulse/chains";
 import { rowToSnapshot } from "@/lib/solpulse/engine";
 import { findPairs, loadCoins, loadNewPairs, MAX_COINS } from "@/lib/solpulse/feed";
 import {
@@ -22,22 +13,18 @@ import {
   toneClass,
 } from "@/lib/solpulse/format";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
+import { buyPct, liquidityPct, risksOf, useSavedList, type Risk } from "@/lib/solpulse/new-pairs";
 import {
-  buyPct,
-  isNewFilter,
-  isStar,
-  liquidityPct,
-  NEW_FILTERS,
-  passesNew,
-  risksOf,
-  useSavedList,
-  type NewFilter,
-  type Risk,
-} from "@/lib/solpulse/new-pairs";
+  limitsOf,
+  loadFilter,
+  passes,
+  saveFilter,
+  type PairFilter,
+} from "@/lib/solpulse/pair-filter";
 import { useSavedSort, type Sort } from "@/lib/solpulse/saved-sort";
 import type { DexRow, LiveTokenSnapshot } from "@/lib/solpulse/types";
 import { useMarks } from "@/lib/solpulse/use-marks";
-import { GlassDialog } from "./glass-dialog";
+import { PairFilterButton } from "./pair-filter";
 import { PairPage } from "./pair-page";
 import { CopyAddressButton, PairLink, PairSocials, TokenAvatar } from "./primitives";
 import { Sheet } from "./sheet";
@@ -80,8 +67,14 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
   const [query, setQuery] = useState("");
   const [chain, setChain] = useState<ChainId | null>(null);
   const [starred, setStarred] = useState(false);
-  const [stars, toggleStar] = useSavedList<string>("solpulse-new-stars", isStar);
-  const [filters, toggleFilter] = useSavedList<NewFilter>("solpulse-new-filter", isNewFilter);
+  const [stars, toggleStar] = useSavedList("solpulse-new-stars", isCoinId);
+  const [filter, setFilter] = useState<PairFilter>({});
+  // After the first draw, which has to match the page the server sent.
+  useEffect(() => setFilter(loadFilter("new")), []);
+  const changeFilter = (next: PairFilter) => {
+    setFilter(next);
+    saveFilter("new", next);
+  };
   const [savedSort, setSort] = useSavedSort("new", SORT_KEYS);
   const { key: sortKey, desc } = savedSort ?? NEWEST;
 
@@ -143,6 +136,7 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
 
   const shown = useMemo(() => {
     const q = typed.toLowerCase();
+    const limits = limitsOf(filter);
     const matches = (row: DexRow) =>
       !q || [row.symbol, row.name, row.mint].some((text) => text.toLowerCase().includes(q));
     const base = starred
@@ -157,14 +151,18 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
       return n !== null && Number.isFinite(n) ? n : null;
     };
     return all
-      .filter((row) => (!chain || splitCoin(row.mint).chain === chain) && passesNew(row, filters))
+      .filter(
+        (row) =>
+          (!chain || splitCoin(row.mint).chain === chain) &&
+          passes({ ...row, change1mPct: row.change5mPct }, limits),
+      )
       .sort((a, b) => {
         const [x, y] = [value(a), value(b)];
         // What is not known goes last either way.
         if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
         return desc ? y - x : x - y;
       });
-  }, [rows, extra, found, typed, starred, stars, chain, filters, sortKey, desc]);
+  }, [rows, extra, found, typed, starred, stars, chain, filter, sortKey, desc]);
 
   const total = starred ? stars.length : (rows?.length ?? 0);
 
@@ -232,9 +230,10 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
         >
           <StarIcon on={starred} />
         </button>
-        <FilterButton
-          filters={filters}
-          onToggle={toggleFilter}
+        <PairFilterButton
+          list="new"
+          filter={filter}
+          onChange={changeFilter}
           shown={shown.length}
           total={total}
         />
@@ -286,7 +285,18 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
                       ? fill(t.noMatch, { query: typed })
                       : starred && !stars.length
                         ? t.fresh.noStars
-                        : t.filter.none}
+                        : limitsOf(filter).length
+                          ? t.filter.none
+                          : t.noPairs}{" "}
+                    {typed || limitsOf(filter).length ? (
+                      <button
+                        type="button"
+                        onClick={() => (typed ? setQuery("") : changeFilter({}))}
+                        className="text-ink underline underline-offset-4"
+                      >
+                        {t.clear}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               )}
@@ -448,56 +458,5 @@ function RiskMark({ risk, row }: { risk: Risk; row: DexRow }) {
     <span role="img" aria-label={tip} data-tip={tip} className={`pointer-events-auto ${tone}`}>
       <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
     </span>
-  );
-}
-
-function FilterButton({
-  filters,
-  onToggle,
-  shown,
-  total,
-}: {
-  filters: NewFilter[];
-  onToggle: (filter: NewFilter) => void;
-  shown: number;
-  total: number;
-}) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
-  return (
-    <>
-      <button
-        type="button"
-        className="btn-line pair-filter-button"
-        aria-haspopup="dialog"
-        aria-label={filters.length ? `${t.filter.title}, ${filters.length}` : t.filter.title}
-        data-tip={t.filter.title}
-        onClick={() => setOpen(true)}
-      >
-        <SlidersHorizontal className="size-4" strokeWidth={1.5} aria-hidden="true" />
-        {filters.length ? <span className="pair-filter-count">{filters.length}</span> : null}
-      </button>
-      {open ? (
-        <GlassDialog aria-labelledby="new-filter-title" onClose={close}>
-          <h2 id="new-filter-title">{t.filter.title}</h2>
-          {NEW_FILTERS.map((filter) => (
-            <div key={filter} className="settings-row">
-              <span>{t.fresh.filters[filter]}</span>
-              <button
-                type="button"
-                className="switch"
-                aria-pressed={filters.includes(filter)}
-                aria-label={t.fresh.filters[filter]}
-                onClick={() => onToggle(filter)}
-              />
-            </div>
-          ))}
-          <button type="button" className="btn-solid mt-2.5" onClick={close} autoFocus>
-            {fill(t.filter.shown, { shown, total })}
-          </button>
-        </GlassDialog>
-      ) : null}
-    </>
   );
 }

@@ -40,18 +40,20 @@ export function limitsOf(filter: PairFilter): Limit[] {
 }
 
 /** A pair whose number is not known passes no limit on it. */
-export function passes(token: LiveTokenSnapshot, limits: Limit[]): boolean {
+export function passes(token: Pick<LiveTokenSnapshot, FilterKey>, limits: Limit[]): boolean {
   return limits.every(({ key, min, max }) => {
     const value = token[key];
     return value !== null && (min === null || value >= min) && (max === null || value <= max);
   });
 }
 
-const KEY = "solpulse-pair-filter";
+/** Each list keeps its own limits. */
+const KEYS = { pairs: "solpulse-pair-filter", new: "solpulse-new-pair-filter" };
+export type FilteredList = keyof typeof KEYS;
 
-export function loadFilter(): PairFilter {
+export function loadFilter(list: FilteredList): PairFilter {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as PairFilter;
+    const saved = JSON.parse(localStorage.getItem(KEYS[list]) ?? "{}") as PairFilter;
     return Object.fromEntries(
       FILTER_KEYS.flatMap((key) => {
         const { min, max } = saved[key] ?? {};
@@ -63,4 +65,5 @@ export function loadFilter(): PairFilter {
   }
 }
 
-export const saveFilter = (filter: PairFilter) => localStorage.setItem(KEY, JSON.stringify(filter));
+export const saveFilter = (list: FilteredList, filter: PairFilter) =>
+  localStorage.setItem(KEYS[list], JSON.stringify(filter));
