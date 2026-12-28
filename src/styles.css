@@ -1427,12 +1427,12 @@ body:has(.glass.telegram) .dialog.settings {
 .tape-grid {
   display: flex;
   flex-direction: column;
-  min-width: 80.5rem;
+  min-width: 81rem;
 }
 
 .tape-row {
   display: grid;
-  grid-template-columns: minmax(18rem, 1fr) repeat(4, 5.75rem) 7.5rem 6.5rem 6rem 7rem 5rem 7.5rem;
+  grid-template-columns: minmax(15.5rem, 1fr) repeat(4, 5.75rem) 7rem 6rem 5.5rem 7rem 5rem 7.5rem 4.5rem;
   align-items: stretch;
 }
 
@@ -1517,11 +1517,11 @@ body:has(.glass.telegram) .dialog.settings {
 /* The pinned name leaves a phone room for the numbers. Its copy button only shows under a mouse. */
 @media (max-width: 767px) {
   .tape-grid {
-    min-width: 74rem;
+    min-width: 77rem;
   }
 
   .tape-row {
-    grid-template-columns: 11.5rem repeat(4, 5.75rem) 7.5rem 6.5rem 6rem 7rem 5rem 7.5rem;
+    grid-template-columns: 11.5rem repeat(4, 5.75rem) 7rem 6rem 5.5rem 7rem 5rem 7.5rem 4.5rem;
   }
 
   .tape-pair {

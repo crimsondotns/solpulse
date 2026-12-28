@@ -56,7 +56,7 @@ describe("alerts for manual paper orders", () => {
     expect(bought).toContain("0.25000 BNB");
     expect(bought).toContain("https://dexscreener.com/bsc/0xabc");
     expect(sale).toHaveLength(1);
-    expect(sale[0].pct).toBeLessThan(-20);
+    expect(sale[0].pct).toBeCloseTo(-20, 10); // the price alone: no made-up slippage
     const text = plain(orderNews(sale[0], "th"), "th");
     expect(text).toMatch(/คุณขาย CAT -2\d\.\d%/);
     expect(text).toMatch(/ปิดเอง[^]*-\$2\d\.\d\d/);

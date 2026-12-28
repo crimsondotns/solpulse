@@ -7,6 +7,7 @@ import type { Quoter } from "./quoter.js";
 import { BAR_SEC, exit, type Chart, type Reading, type VERDICT } from "./rule.js";
 import { STAKE_USD } from "./signals.js";
 import type { Surge } from "./surge.js";
+import type { WideSnapshot } from "./wide.js";
 import type { TokenSocial } from "../lib/solpulse/types.js";
 
 const NO_ROUTE_BARS = 6; // half an hour of answers that say it cannot be sold
@@ -170,15 +171,15 @@ export class PaperTrader {
     private readonly onTrade: (t: Trade, soldAt: number | null) => void = () => {},
   ) {}
 
-  /** Buys every coin that signalled on the bar that ended at `barEnd`. */
-  async enter(readings: Reading[], barEnd: number): Promise<void> {
+  /** Buys every coin that signalled on the bar that ended at `barEnd`; `books` fills the portfolio. */
+  async enter(readings: Reading[], barEnd: number, books = true): Promise<void> {
     // In random order, so the example portfolio does not favour whichever coin is listed first.
     const signals = readings.filter((r) => r.signal && !this.store.busy("RULE", r.mint, barEnd));
     // After an outage its open trades have old prices: it waits until they have been judged again.
     const blind = this.store
       .trades()
       .some((t) => t.book && t.status === "open" && t.judgedBar < barEnd - BAR_SEC);
-    const stopped = blind || this.store.brakedAt() !== null;
+    const stopped = !books || blind || this.store.brakedAt() !== null;
     let booked = 0;
     while (signals.length) {
       const book = !stopped && booked < BOOK_PER_BAR && this.store.bookOpen() < BOOK_SLOTS;
@@ -186,15 +187,22 @@ export class PaperTrader {
     }
   }
 
-  /** Buys two random coins for each one the rule bought on this bar. They can wait, the rule cannot. */
-  async compare(readings: Reading[], barEnd: number): Promise<void> {
+  /**
+   * Buys two random coins for each one the rule bought on this bar, `among` the same kind of coins.
+   * They can wait, the rule cannot.
+   */
+  async compare(
+    readings: Reading[],
+    barEnd: number,
+    among: (mint: string) => boolean = () => true,
+  ): Promise<void> {
     const here = this.store
       .trades()
-      .filter((t) => t.barT === barEnd && !NOT_BOUGHT.includes(t.status));
+      .filter((t) => t.barT === barEnd && !NOT_BOUGHT.includes(t.status) && among(t.mint));
     const rule = here.filter((t) => t.grp === "RULE").length;
     let missing = rule * CONTROLS - (here.length - rule);
     const pool = readings.filter(
-      (r) => r.pool && !r.signal && !this.store.busy("RANDOM", r.mint, barEnd),
+      (r) => r.pool && !r.signal && among(r.mint) && !this.store.busy("RANDOM", r.mint, barEnd),
     );
     for (let tries = rule * CONTROL_TRIES; missing > 0 && tries > 0 && pool.length; tries--)
       if (await this.buy("RANDOM", this.draw(pool), barEnd, false)) missing--;
@@ -407,4 +415,5 @@ export interface PaperSnapshot {
   book: ReturnType<typeof book> & { braked: boolean };
   surges: Record<string, Surge>; // by coin; the trader itself ignores them
   trades: (Trade & { entryMcap: number | null })[];
+  wide: Omit<WideSnapshot, "trades"> & { trades: (Trade & { entryMcap: number | null })[] };
 }

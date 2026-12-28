@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { Candle } from "@/swap/strategy";
 import type { DexFeed } from "./feed";
+import { applyBars } from "./order-exits";
 import type { ClientProfile, ClientProfileInput } from "./types";
 import {
   advanceBench,
@@ -19,6 +21,7 @@ interface BenchActions {
   snipe: (mint: string, wallet: string) => string;
   setLiveSwap: (on: boolean) => void;
   closeTrade: (id: string) => void;
+  applyBars: (id: string, bars: Candle[]) => void;
   deleteTrade: (id: string) => void;
   hideBotTrade: (key: string) => void;
   saveProfile: (input: ClientProfileInput, existingId?: string) => void;
@@ -64,6 +67,7 @@ export const useBench = create<BenchStore>()(
       },
       setLiveSwap: (on) => set({ liveSwap: on }),
       closeTrade: (id) => set(closeTradeById(get(), id)),
+      applyBars: (id, bars) => set(applyBars(get(), id, bars)),
       deleteTrade: (id) => set({ trades: get().trades.filter((trade) => trade.id !== id) }),
       hideBotTrade: (key) => set({ hiddenTrades: [...get().hiddenTrades, key] }),
       saveProfile: (input, existingId) => {

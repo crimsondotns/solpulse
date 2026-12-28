@@ -74,9 +74,11 @@ The bars come from DEX Screener's own chart feed. It is not a documented API and
 
 No wallet, no transactions. View it in the app (`pnpm dev` on the same machine): trades and scores under Paper log, the chart being read in the Bot office. Results are kept in `data/paper5m-2.db`; the first run, set aside on 28 Dec 2026, is in `data/paper5m.db`. Those of the two rules it replaced are in `data/paper5m-old-rules.db`.
 
-## Buy point on the DEX Screener chart
+## Lines on the DEX Screener chart
 
 `extension/` is a small browser extension that draws the bot's buy point, RSI 7 and RSI 14 on the DEX
 Screener chart inside the app. It needs no permissions and only acts when the chart is shown by
 `localhost:8080`. To install it, open `edge://extensions` (or `chrome://extensions`), turn on
 Developer mode, choose Load unpacked and pick the `extension` folder.
+
+A coin with an open order shows its entry, stop loss and take profit instead of the buy point. After an update of `extension/`, press Reload on it in the same place.

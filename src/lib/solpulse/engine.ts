@@ -9,7 +9,7 @@ import type {
   DexRow,
 } from "./types";
 import { dexUrl, chainOf, type CoinPrices } from "./chains";
-import { HORIZONS, LATENCY_PENALTY_BPS } from "./types";
+import { HORIZONS } from "./types";
 
 export interface TokenSpec {
   symbol: string;
@@ -206,11 +206,6 @@ export const EMPTY_PROFILE: ClientProfileInput = {
   minUniqueBuyers5m: 5,
   maxSlippagePct: 10,
   tradeSizeSol: 0.5,
-  takeProfitPct: 25,
-  stopLossPct: 15,
-  trailingStopPct: 8,
-  recoverCostMoonbag: true,
-  moonbagPct: 10,
   cooldownSec: 300,
   maxOpenPositions: 5,
   dailyLossLimitSol: 2,
@@ -308,9 +303,6 @@ export function createBench(now = Date.now()): BenchData {
           minChange1mPct: 3,
           minPoolAgeDays: 180,
           tradeSizeSol: 1,
-          recoverCostMoonbag: false,
-          takeProfitPct: 18,
-          stopLossPct: 8,
         },
         now,
         "strat_deep",
@@ -336,11 +328,6 @@ function burstFor(symbol: string, elapsed: number): number {
   if (symbol === "BONK") return Math.sin(elapsed / 6) * 0.0004;
   if (symbol === "WIF") return -0.00015;
   return Math.sin(elapsed / 9 + symbol.length) * 0.00025;
-}
-
-function modeledSlippage(liquidityUsd: number): number {
-  const base = liquidityUsd >= 10_000_000 ? 0.35 : liquidityUsd >= 3_000_000 ? 0.7 : 1.4;
-  return base + LATENCY_PENALTY_BPS / 100;
 }
 
 function startOfLocalDay(ts: number): number {
@@ -388,8 +375,6 @@ function rejectionReason(profile: ClientProfile, token: LiveTokenSnapshot, trade
   ) {
     return "Mint or freeze authority is still set";
   }
-  const slip = modeledSlippage(token.liquidityUsd);
-  if (slip > profile.maxSlippagePct) return `Modeled slippage ${slip.toFixed(2)}% exceeds the cap`;
 
   const open = trades.filter((trade) => trade.profileId === profile.id && trade.status === "OPEN");
   if (open.length >= profile.maxOpenPositions) return "Max open shadow positions reached";
@@ -437,8 +422,7 @@ function openTrade(
   simulated: boolean,
   size: number,
 ): ShadowTrade {
-  const slip = modeledSlippage(token.liquidityUsd);
-  const entry = token.priceUsd * (1 + slip / 100);
+  const entry = token.priceUsd;
   const fill: ShadowFill = {
     id: id("fill"),
     tradeId: "",
@@ -447,7 +431,7 @@ function openTrade(
     solAmount: size,
     priceUsd: entry,
     ts: now,
-    note: `Paper entry · slip ${slip.toFixed(2)}% includes ${LATENCY_PENALTY_BPS} bps latency`,
+    note: "Paper entry",
   };
   const trade: ShadowTrade = {
     id: id("tr"),
@@ -460,11 +444,10 @@ function openTrade(
     sizeSol: size,
     remainingRatio: 1,
     entryPriceUsd: entry,
-    entrySlippagePct: slip,
-    entryLatencyPenaltyBps: LATENCY_PENALTY_BPS,
     costRecovered: false,
     realizedSol: 0,
-    peakPriceUsd: entry,
+    sellFrom: now,
+    bars: token.bars,
     closeReason: null,
     triggerChange1mPct: token.change1mPct ?? 0,
     uniqueBuyers5m: token.uniqueBuyers5m,
@@ -480,18 +463,16 @@ function openTrade(
   return trade;
 }
 
-function closeRemainder(trade: ShadowTrade, price: number, now: number, reason: string, kind: ShadowFill["kind"]): ShadowTrade {
-  const slip = 0.25;
-  const fillPrice = price * (1 - slip / 100);
+export function closeRemainder(trade: ShadowTrade, price: number, now: number, reason: string, kind: ShadowFill["kind"]): ShadowTrade {
   const proceeds =
-    trade.entryPriceUsd > 0 ? trade.remainingRatio * trade.sizeSol * (fillPrice / trade.entryPriceUsd) : 0;
+    trade.entryPriceUsd > 0 ? trade.remainingRatio * trade.sizeSol * (price / trade.entryPriceUsd) : 0;
   const fill: ShadowFill = {
     id: id("fill"),
     tradeId: trade.id,
     kind,
     ratioSold: trade.remainingRatio,
     solAmount: proceeds,
-    priceUsd: fillPrice,
+    priceUsd: price,
     ts: now,
     note: reason,
   };
@@ -502,32 +483,6 @@ function closeRemainder(trade: ShadowTrade, price: number, now: number, reason: 
     realizedSol: trade.realizedSol + proceeds,
     closeReason: reason,
     closedAt: now,
-    fills: [...trade.fills, fill],
-  };
-}
-
-function recoverCost(trade: ShadowTrade, price: number, now: number, moonbagPct: number): ShadowTrade {
-  const keep = Math.min(0.5, Math.max(0.05, moonbagPct / 100));
-  const sold = 1 - keep;
-  const slip = 0.3;
-  const fillPrice = price * (1 - slip / 100);
-  const proceeds = trade.entryPriceUsd > 0 ? sold * trade.sizeSol * (fillPrice / trade.entryPriceUsd) : 0;
-  const fill: ShadowFill = {
-    id: id("fill"),
-    tradeId: trade.id,
-    kind: "recover",
-    ratioSold: sold,
-    solAmount: proceeds,
-    priceUsd: fillPrice,
-    ts: now,
-    note: `Recovered cost · kept ${Math.round(keep * 100)}% moonbag`,
-  };
-  return {
-    ...trade,
-    costRecovered: true,
-    remainingRatio: keep,
-    realizedSol: trade.realizedSol + proceeds,
-    peakPriceUsd: Math.max(trade.peakPriceUsd, price),
     fills: [...trade.fills, fill],
   };
 }
@@ -552,34 +507,14 @@ function markHorizons(trade: ShadowTrade, price: number, now: number): ShadowTra
   return { ...trade, horizonMarks: next };
 }
 
-function advanceTrade(trade: ShadowTrade, profile: ClientProfile | undefined, price: number, now: number): ShadowTrade {
-  if (trade.status === "CLOSED") return markHorizons(trade, price, now);
-  const rules = profile;
-  let next = { ...trade, peakPriceUsd: Math.max(trade.peakPriceUsd, price) };
-  if (!rules) return markHorizons(next, price, now);
-
-  const slPrice = next.entryPriceUsd * (1 - rules.stopLossPct / 100);
-  const twoX = next.entryPriceUsd * 2;
-  const tpPrice = next.entryPriceUsd * (1 + rules.takeProfitPct / 100);
-  const trailGap = rules.trailingStopPct / 100;
-  const armed = next.peakPriceUsd >= next.entryPriceUsd * (1 + trailGap);
-  const trailed = armed && (next.peakPriceUsd - price) / next.peakPriceUsd >= trailGap;
-
-  if (!next.costRecovered) {
-    if (price <= slPrice) {
-      next = closeRemainder(next, Math.min(price, slPrice), now, "Stop loss", "close");
-    } else if (rules.recoverCostMoonbag && price >= twoX) {
-      next = recoverCost(next, price, now, rules.moonbagPct);
-    } else if (!rules.recoverCostMoonbag && price >= tpPrice) {
-      next = closeRemainder(next, price, now, "Take profit", "close");
-    } else if (trailed) {
-      next = closeRemainder(next, price, now, "Trailing stop", "close");
-    }
-  } else if (trailed) {
-    next = closeRemainder(next, price, now, "Moonbag trailing stop", "close");
-  }
-
-  return markHorizons(next, price, now);
+/**
+ * Orders from before they were sold by the bot's rule start with it now, and are not sold in the past.
+ * Selling itself happens on finished bars, in order-exits.ts.
+ */
+function advanceTrade(trade: ShadowTrade, token: LiveTokenSnapshot | undefined, now: number): ShadowTrade {
+  const marked = token ? markHorizons(trade, token.priceUsd, now) : trade;
+  if (trade.status !== "OPEN" || (trade.sellFrom && trade.bars)) return marked;
+  return { ...marked, sellFrom: trade.sellFrom ?? now, bars: trade.bars ?? token?.bars };
 }
 
 function rowToSnapshot(row: DexRow, now: number): LiveTokenSnapshot {
@@ -613,17 +548,9 @@ function rowToSnapshot(row: DexRow, now: number): LiveTokenSnapshot {
 }
 
 function settleTrades(state: BenchData, tokens: LiveTokenSnapshot[], now: number): ShadowTrade[] {
-  const profileById = new Map(state.profiles.map((item) => [item.id, item]));
   return state.trades.map((trade) => {
     const token = tokens.find((item) => item.mint === trade.mint);
-    const rules = profileById.get(trade.profileId) ?? {
-      ...EMPTY_PROFILE,
-      name: trade.profileName,
-      id: trade.profileId,
-      createdAt: trade.openedAt,
-      updatedAt: trade.openedAt,
-    };
-    return advanceTrade(trade, rules, token?.priceUsd ?? trade.entryPriceUsd, now);
+    return advanceTrade(trade, token, now);
   });
 }
 
@@ -681,17 +608,9 @@ export function advanceBench(state: BenchData, now = Date.now()): BenchData {
     return snap;
   });
 
-  const profileById = new Map(state.profiles.map((item) => [item.id, item]));
   const trades = state.trades.map((trade) => {
     const token = tokens.find((item) => item.mint === trade.mint);
-    const rules = profileById.get(trade.profileId) ?? {
-      ...EMPTY_PROFILE,
-      name: trade.profileName,
-      id: trade.profileId,
-      createdAt: trade.openedAt,
-      updatedAt: trade.openedAt,
-    };
-    return advanceTrade(trade, rules, token?.priceUsd ?? trade.entryPriceUsd, now);
+    return advanceTrade(trade, token, now);
   });
 
   return { ...state, tokens, histories, trades, elapsedSec: elapsed, lastTickTs: now };

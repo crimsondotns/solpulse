@@ -23,18 +23,18 @@ import {
   formatUsdFull,
   toneClass,
 } from "@/lib/solpulse/format";
-import { chainOf } from "@/lib/solpulse/chains";
+import { CHAINS, chainOf } from "@/lib/solpulse/chains";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useSavedSort, type Sort } from "@/lib/solpulse/saved-sort";
 import { useBench } from "@/lib/solpulse/store";
 import { usePaper } from "@/lib/solpulse/use-paper";
-import type { Group, Trade } from "@/swap/paper5m";
+import type { Group, PaperSnapshot, Trade } from "@/swap/paper5m";
 import { VERDICT } from "@/swap/rule";
 import { ConfirmDialog } from "./confirm";
 import { PairLink, TokenAvatar, TokenLinks } from "./primitives";
 import { Sheet } from "./sheet";
 
-type By = "rule" | "random" | "mine";
+type By = "rule" | "random" | "wide" | "mine";
 type State = "all" | "open" | "closed";
 
 interface Row {
@@ -78,7 +78,64 @@ interface PaperLogProps {
 
 const BY: Record<Group, By> = { RULE: "rule", RANDOM: "random" };
 
+type Stats = PaperSnapshot["stats"]["RULE"];
+
 const average = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+const wideCounts = ({ read, listed, noChart, failed }: PaperSnapshot["wide"]) => ({
+  read,
+  listed,
+  noChart,
+  failed,
+});
+
+/** The coins of the whole website by chain. Each chain has to prove itself on its own. */
+function Chains({ chains }: { chains: PaperSnapshot["wide"]["chains"] }) {
+  const { t } = useI18n();
+  const copy = t.bot;
+  const number = "text-right! text-sm tabular-nums";
+  return (
+    <Sheet>
+      <table>
+        <thead>
+          <tr>
+            <th>{copy.chain}</th>
+            {[
+              copy.onSite,
+              copy.readCol,
+              copy.buyable,
+              copy.open,
+              copy.closedCol,
+              copy.ruleMean,
+              copy.randomMean,
+            ].map((name) => (
+              <th key={name} className="text-right!">
+                {name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {chains.map(({ chain, listed, read, buyable, rule, random }) => (
+            <tr key={chain}>
+              <td className="font-medium">{CHAINS[chain].name}</td>
+              {[listed, read, buyable, rule.open, rule.closed].map((value, i) => (
+                <td key={i} className={number}>
+                  {value}
+                </td>
+              ))}
+              {[rule.mean, random.mean].map((mean, i) => (
+                <td key={i} className={`${number} ${toneClass(deltaTone(mean))}`}>
+                  {formatPct(mean, 1)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Sheet>
+  );
+}
 
 /** One log for every paper trade. The bot's score is never mixed with hand-made orders. */
 export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
@@ -115,14 +172,18 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
     late: copy.late,
   };
 
+  const wide = live?.wide;
   const rows: Row[] = [
-    ...(live?.trades ?? []).map((trade): Row => {
+    ...[
+      ...(live?.trades ?? []).map((trade) => ({ trade, by: BY[trade.grp] })),
+      ...(wide?.trades ?? []).map((trade) => ({ trade, by: "wide" as const })),
+    ].map(({ trade, by }): Row => {
       const priced = !["untradable", "missed", "costly", "late"].includes(trade.status);
       const notes = [trade.source === "picked" ? copy.picked : "", trade.unsure ? copy.unsure : ""];
       return {
         // The time too: the bot counts from 1 again when it gets a new file.
-        key: `bot-${trade.id}-${trade.loggedAt}`,
-        by: BY[trade.grp],
+        key: `${by === "wide" ? "wide" : "bot"}-${trade.id}-${trade.loggedAt}`,
+        by,
         mint: trade.mint,
         symbol: trade.symbol,
         note: notes.filter(Boolean).join(" · ") || undefined,
@@ -184,8 +245,7 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
     const { coin } = chainOf(trade.mint);
     realized.set(coin, (realized.get(coin) ?? 0) + realizedPnl(trade));
   }
-  const botCard = (grp: Group) => {
-    const s = live?.stats[grp];
+  const botCard = (s: Stats | undefined, grp?: Group) => {
     return {
       mean: s?.mean ?? null,
       counts: s ? fill(copy.summary, { closed: s.closed, wins: s.wins, open: s.open }) : "—",
@@ -209,8 +269,9 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
     };
   };
   const cards = [
-    { id: "rule", name: copy.byRule, ...botCard("RULE") },
-    { id: "random", name: copy.byChance, ...botCard("RANDOM") },
+    { id: "rule", name: copy.byRule, ...botCard(live?.stats.RULE, "RULE") },
+    { id: "random", name: copy.byChance, ...botCard(live?.stats.RANDOM) },
+    { id: "wide", name: copy.byWide, ...botCard(wide?.rule) },
     {
       id: "mine",
       name: copy.byYou,
@@ -231,6 +292,7 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
   const byName: Record<By, string> = {
     rule: copy.rowRule,
     random: copy.rowRandom,
+    wide: copy.rowWide,
     mine: copy.rowYou,
   };
   const when = (ms: number) =>
@@ -252,6 +314,17 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
           </button>
         </div>
         <p className="mt-1 text-pretty text-sm leading-6 text-mute">{state}</p>
+        {wide ? (
+          <p
+            className={`text-pretty text-sm leading-6 ${wide.pausedUntil ? "text-warn" : "text-mute"}`}
+          >
+            {wide.pausedUntil
+              ? fill(copy.widePaused, { time: when(wide.pausedUntil * 1000) })
+              : wide.barAt
+                ? fill(copy.wideRead, { ...wideCounts(wide), time: when(wide.barAt * 1000) })
+                : copy.wideWait}
+          </p>
+        ) : null}
       </div>
 
       {/* The browser closes it on Escape or a press outside. */}
@@ -321,6 +394,8 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
           </button>
         ))}
       </div>
+
+      {only === "wide" && wide ? <Chains chains={wide.chains} /> : null}
 
       {/* The table takes the height that is left and scrolls inside it. */}
       <div className="flex flex-col md:min-h-80 md:flex-1 md:shrink!">

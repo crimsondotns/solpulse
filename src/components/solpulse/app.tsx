@@ -5,6 +5,7 @@ import { coinId, isChain, splitCoin } from "@/lib/solpulse/chains";
 import { reportOrders, tellLanguage } from "@/lib/solpulse/order-alerts";
 import { shareWithTabs } from "@/lib/solpulse/tabs";
 import { useBench } from "@/lib/solpulse/store";
+import { watchOrders } from "@/lib/solpulse/watch-orders";
 import { loadDexFeed } from "@/lib/solpulse/feed";
 import { addressFor, useWallet, useWalletDiscovery } from "@/lib/solpulse/wallet";
 import { fill, LangProvider, useI18n } from "@/lib/solpulse/i18n";
@@ -51,6 +52,7 @@ function Bench() {
     void useBench.persist.rehydrate();
     const stopSharing = shareWithTabs();
     const stopReporting = reportOrders();
+    const stopWatching = watchOrders();
     const timer = window.setInterval(() => useBench.getState().tick(), 1000);
     const pull = () => {
       void loadDexFeed()
@@ -62,6 +64,7 @@ function Bench() {
     return () => {
       stopSharing();
       stopReporting();
+      stopWatching();
       window.clearInterval(timer);
       window.clearInterval(feed);
     };

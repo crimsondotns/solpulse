@@ -38,6 +38,10 @@ import {
 } from "./rule.js";
 import type { Candle } from "./strategy.js";
 import { surge, type Flow, type Surge } from "./surge.js";
+import { barReader } from "../lib/solpulse/bars.server.js";
+import { fetchTrending } from "../lib/solpulse/dexscreener.server.js";
+import { MemeList } from "./memes.js";
+import { WideScan } from "./wide.js";
 
 const PORT = Number(process.env.PAPER_PORT || 8790);
 const TICK_MS = 15_000;
@@ -84,6 +88,20 @@ const trader = new PaperTrader(
   },
 );
 const feed = new BarFeed();
+// The rest of the website's coins, in a file of their own.
+const wideStore = new PaperStore(at(process.env.WIDE_DB_PATH || "./data/paper5m-wide.db"));
+let memes = new MemeList(at("./data/coingecko.json")); // `pnpm flow` keeps the file up to date
+const wide = new WideScan({
+  list: fetchTrending,
+  bars: barReader(700),
+  kind: (mint, symbol) => memes.kind(mint, symbol),
+  ours: () => new Set(coins(seconds()).flatMap((c) => (c.meme ? [c.mint] : []))),
+  trader: new PaperTrader(new LiveQuoter(market), wideStore, (msg) =>
+    console.log(msg.replace("[paper]", "[wide]")),
+  ),
+  store: wideStore,
+  heldFile: at(process.env.WIDE_HELD_PATH || "./data/wide-held.json"),
+});
 const seconds = () => Math.floor(Date.now() / 1000);
 
 const lastSnapshot = () =>
@@ -259,6 +277,29 @@ function readSurges(): Record<string, Surge> {
   return surges;
 }
 
+function wideNow(): PaperSnapshot["wide"] {
+  const now = wide.snapshot();
+  return { ...now, trades: now.trades.map((t) => ({ ...t, entryMcap: wide.mcapAt(t) })) };
+}
+
+let doneAt = 0; // the bar the main test has finished with
+let wideAt = 0;
+/** Beside the main loop, and always after it: the main test never waits for this one. */
+async function followWide(): Promise<void> {
+  for (;;) {
+    try {
+      if (doneAt > wideAt) {
+        wideAt = doneAt;
+        memes = new MemeList(at("./data/coingecko.json"));
+        await wide.run(wideAt);
+      } else await wide.again();
+    } catch (err) {
+      console.error("[wide] cycle failed:", err);
+    }
+    await sleep(TICK_MS);
+  }
+}
+
 let barAt = 0;
 let charts: Chart[] = [];
 
@@ -293,6 +334,7 @@ await new Promise<void>((resolve) => {
       book: { ...book(trades), braked: store.brakedAt() !== null },
       surges: readSurges(),
       trades: trades.map((t) => ({ ...t, entryMcap: entryMcap(t) })),
+      wide: wideNow(),
     };
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(snapshot));
   })
@@ -304,6 +346,7 @@ await new Promise<void>((resolve) => {
 });
 console.log("[paper] PAPER mode, no wallet · see the app's Bot office and Paper log");
 void alerts.check();
+void followWide();
 
 for (;;) {
   try {
@@ -322,6 +365,7 @@ for (;;) {
     if (ended) {
       await trader.compare(readings, barEnd);
       charts = wall();
+      doneAt = barEnd;
     }
   } catch (err) {
     console.error("[paper] cycle failed:", err);

@@ -133,3 +133,22 @@ the first two recorded days, about 17 times a day for the first kind; nobody loo
 next. They are shown in the app only: the paper trader ignores them. To be scored after 2027-01-14 with the
 rest, with these limits as they stand: does a coin rise 10% before falling 5% within 4 hours more often
 after a mark than at random minutes of the same coins and days, and does buying then beat its costs?
+
+**Every coin on the website, added 2026-12-28 at the user's request.** `wide.ts` reads all coins the pairs
+page lists, on five chains, at each bar, after the main test has finished with that bar. Memecoins the
+recorder does not follow are bought on paper with the same rule, quotes and exits, in `data/paper5m-wide.db`.
+None of it reaches the main test, its portfolio, its verdict or Telegram.
+
+- *What is already known:* the same rule averaged -0.5% a trade on EVM coins (144 trades). It may well fail.
+- *Different numbers:* age and liquidity are those of the listed pool, not of the coin's first pool or of all
+  its pools, so these trades are never added to the main ones, on Solana either.
+- *Bought:* only coins CoinGecko or their launchpad call memecoins. Unknown ones are read and not bought.
+- *Controls:* two random coins for each buy, on the same bar and the same chain.
+- *A coin stays in the group it was bought in,* and is followed until it is sold even when it has left the
+  website. The recorder never takes coins from this list.
+- *Verdict, for each chain on its own:* 100 closed trades from 20 coins over 30 days that really ran, all
+  the marks of the main test, but with t of at least 2.6 because five chains are five chances to be lucky.
+  A chain that passes starts a fresh run before any of it goes into the portfolio.
+- *Two questions to describe, not to decide,* written down before any result: trades of coins with more
+  than 250 traders in 24 h against the rest, and falls of 16% or more against 13 to 16%, both with their
+  quoted cost. A hundred trades are far too few to settle either.

@@ -12,7 +12,7 @@ import { PairPage } from "./pair-page";
 import { useSavedSort, type Sort } from "@/lib/solpulse/saved-sort";
 import { Sheet } from "./sheet";
 import { SurgeMark } from "./surge-mark";
-import { useSurges } from "@/lib/solpulse/use-surges";
+import { useMarks } from "@/lib/solpulse/use-marks";
 import type { Surge } from "@/swap/surge";
 
 const SORT_KEYS = [
@@ -25,6 +25,7 @@ const SORT_KEYS = [
   "liquidityUsd",
   "poolAgeDays",
   "marketCapUsd",
+  "passed",
 ] as const;
 type SortKey = (typeof SORT_KEYS)[number];
 const USUAL: Sort<SortKey> = { key: "liquidityUsd", desc: true };
@@ -51,7 +52,7 @@ export function LiveFeed(props: LiveFeedProps) {
     onSnipe,
   } = props;
 
-  const surges = useSurges();
+  const { surges, checks, held } = useMarks();
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [savedSort, setSort] = useSavedSort("pairs", SORT_KEYS);
@@ -119,11 +120,11 @@ export function LiveFeed(props: LiveFeedProps) {
     );
     const dir = desc ? -1 : 1;
     return [...filtered].sort((a, b) => {
-      const av = typeof a[sortKey] === "number" ? a[sortKey] : -999999;
-      const bv = typeof b[sortKey] === "number" ? b[sortKey] : -999999;
-      return (av - bv) * dir;
+      const value = (token: LiveTokenSnapshot) =>
+        (sortKey === "passed" ? checks[token.mint]?.[0] : token[sortKey]) ?? -999999;
+      return (value(a) - value(b)) * dir;
     });
-  }, [tokens, query, chain, filter, sortKey, desc]);
+  }, [tokens, query, chain, filter, sortKey, desc, checks]);
 
   const filtering = limitsOf(filter).length > 0;
 
@@ -155,6 +156,8 @@ export function LiveFeed(props: LiveFeedProps) {
       <PairPage
         token={opened}
         surge={surges[opened.mint]}
+        check={checks[opened.mint]}
+        held={held}
         event={events.find((item) => item.mint === opened.mint) ?? null}
         notice={notice}
         onSnipe={() => onSnipe(opened.mint)}
@@ -248,6 +251,7 @@ export function LiveFeed(props: LiveFeedProps) {
                 <SortHead label={t.liquidity} active={sortKey === "liquidityUsd"} onClick={() => toggleSort("liquidityUsd")} icon={SortIcon} />
                 <SortHead label={t.age} active={sortKey === "poolAgeDays"} onClick={() => toggleSort("poolAgeDays")} icon={SortIcon} />
                 <SortHead label={t.marketCap} active={sortKey === "marketCapUsd"} onClick={() => toggleSort("marketCapUsd")} icon={SortIcon} />
+                <SortHead label={t.passed} title={t.passedTitle} active={sortKey === "passed"} onClick={() => toggleSort("passed")} icon={SortIcon} />
               </div>
               {rows.length === 0 ? (
                 <div className="tape-row" role="row">
@@ -269,6 +273,8 @@ export function LiveFeed(props: LiveFeedProps) {
                     flash={flash[token.mint]}
                     signal={recentSignals.has(token.mint)}
                     surge={surges[token.mint]}
+                    passed={checks[token.mint]?.[0]}
+                    total={checks[token.mint]?.[1]}
                     onOpen={onOpen}
                   />
                 ))
@@ -325,6 +331,9 @@ function TapeSkeleton() {
           <div className="tape-num">
             <span className="shimmer h-3 w-14 rounded-full" />
           </div>
+          <div className="tape-num">
+            <span className="shimmer h-3 w-8 rounded-full" />
+          </div>
         </div>
       ))}
     </div>
@@ -375,6 +384,8 @@ const TokenRow = memo(function TokenRow({
   flash,
   signal,
   surge,
+  passed,
+  total,
   onOpen,
 }: {
   rank: number;
@@ -382,6 +393,8 @@ const TokenRow = memo(function TokenRow({
   flash?: "up" | "down";
   signal: boolean;
   surge?: Surge;
+  passed?: number; // of the rule's conditions; missing until the bot has read the coin
+  total?: number;
   onOpen: (mint: string) => void;
 }) {
   const { t, lang } = useI18n();
@@ -424,6 +437,9 @@ const TokenRow = memo(function TokenRow({
       <div className="tape-num text-mute" role="cell">{formatUsd(token.liquidityUsd)}</div>
       <div className="tape-num text-mute" role="cell">{formatAge(token.poolAgeDays, lang)}</div>
       <div className="tape-num text-mute" role="cell">{token.marketCapUsd > 0 ? formatUsd(token.marketCapUsd) : "—"}</div>
+      <div className={`tape-num ${passed !== undefined && passed === total ? "font-medium text-up" : "text-mute"}`} role="cell">
+        {passed === undefined ? "—" : `${passed}/${total}`}
+      </div>
     </div>
   );
 });

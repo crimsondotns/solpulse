@@ -1,5 +1,5 @@
 import { CHAIN_IDS, coinId, isChain, type ChainId, type Coin, type CoinPrices } from "./chains";
-import { isBarSource } from "./bar-source";
+import { isBarSource } from "./bar-source.js";
 import type { DexRow, TokenSocial } from "./types";
 
 /** The top 100 pairs of one chain: liquidity at least $100k, pool at least 72 hours old. */

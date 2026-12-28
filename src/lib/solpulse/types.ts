@@ -50,11 +50,6 @@ export interface ClientProfileInput {
   minUniqueBuyers5m: number;
   maxSlippagePct: number;
   tradeSizeSol: number;
-  takeProfitPct: number;
-  stopLossPct: number;
-  trailingStopPct: number;
-  recoverCostMoonbag: boolean;
-  moonbagPct: number;
   cooldownSec: number;
   maxOpenPositions: number;
   dailyLossLimitSol: number;
@@ -98,11 +93,10 @@ export interface ShadowTrade {
   sizeSol: number; // like every "Sol" amount of a trade: in the coin of its chain (chains.ts)
   remainingRatio: number;
   entryPriceUsd: number;
-  entrySlippagePct: number;
-  entryLatencyPenaltyBps: number;
-  costRecovered: boolean;
+  costRecovered: boolean; // sold in part, by the rule there was before 2026-12-28
   realizedSol: number;
-  peakPriceUsd: number;
+  sellFrom?: number; // bars that begin before this do not sell it
+  bars?: BarSource; // its pool, for when the coin has left the website's list
   closeReason: string | null;
   triggerChange1mPct: number;
   uniqueBuyers5m: number | null;
@@ -153,5 +147,4 @@ export interface DexRow {
   socials: TokenSocial[];
 }
 
-export const LATENCY_PENALTY_BPS = 15;
 export const HORIZONS = [60, 300, 900] as const;

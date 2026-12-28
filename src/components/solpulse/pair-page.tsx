@@ -10,6 +10,7 @@ import {
   toneClass,
 } from "@/lib/solpulse/format";
 import { useChartLink } from "@/lib/solpulse/chart-link";
+import type { Marks } from "@/lib/solpulse/use-marks";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
 import { swapSolForMint } from "@/lib/solpulse/swap";
@@ -22,6 +23,8 @@ import { ConfirmDialog } from "./confirm";
 interface PairPageProps {
   token: LiveTokenSnapshot;
   surge?: Surge;
+  check?: Marks["checks"][string];
+  held: Marks["held"];
   event: TriggerEvent | null;
   notice: string | null;
   onSnipe: () => void;
@@ -94,7 +97,13 @@ export function PairPage(props: PairPageProps) {
             </div>
           ) : null}
           <div className="min-h-0 flex-1 px-2 pb-2 md:px-4 md:pb-4">
-            <Chart key={token.mint} token={token} theme={theme} />
+            <Chart
+              key={token.mint}
+              token={token}
+              theme={theme}
+              meme={props.check && props.check[2] === 1}
+              held={props.held}
+            />
           </div>
         </div>
       </div>
@@ -108,11 +117,21 @@ export function PairPage(props: PairPageProps) {
   );
 }
 
-function Chart({ token, theme }: { token: LiveTokenSnapshot; theme: "dark" | "light" }) {
+function Chart({
+  token,
+  theme,
+  meme,
+  held,
+}: {
+  token: LiveTokenSnapshot;
+  theme: "dark" | "light";
+  meme?: boolean;
+  held: Marks["held"];
+}) {
   const { t } = useI18n();
   const [ready, setReady] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
-  useChartLink(frame, token);
+  useChartLink(frame, token, meme, held);
   /* A phone has no room for the trade table and the drawing tools: they squash the candles. */
   const [narrow] = useState(() => window.matchMedia("(max-width: 767px)").matches);
   return (

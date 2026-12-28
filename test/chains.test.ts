@@ -124,6 +124,25 @@ describe("EVM quotes", () => {
     expect(await quoter().buy("bsc:0xa", 1n)).toBeNull();
   });
 
+  it("asks the safety check again when it is too busy, but not for a sale", async () => {
+    const fetch = answer(fine, { out: 7n });
+    const normal = fetch.getMockImplementation()!;
+    let busy = 2;
+    fetch.mockImplementation((async (url: string) =>
+      url.includes("gopluslabs") && busy-- > 0
+        ? { ok: true, data: { code: 4029, result: null } }
+        : normal(url)) as never);
+    const waited: number[] = [];
+    const patient = () =>
+      new LiveQuoter({ quote: async () => null }, async (ms) => waited.push(ms));
+    expect((await patient().buy("bsc:0xa", 1n))?.out).toBe(7n);
+    expect(waited).toEqual([10_000, 20_000]);
+    busy = 9;
+    expect(await patient().sell("bsc:0xa", 1n)).not.toBeNull();
+    expect(waited).toHaveLength(2);
+    expect(await patient().buy("bsc:0xa", 1n)).toBeNull();
+  });
+
   it("tells no route apart from no answer", async () => {
     answer(fine, { error: 'HTTP 400: {"code":4008,"message":"route not found"}' });
     expect((await quoter().sell("base:0xa", 1n))?.out).toBe(0n);

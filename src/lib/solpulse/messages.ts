@@ -20,6 +20,9 @@ const EXACT: Record<string, string> = {
   "Trailing stop": "จุดตัดขาดทุนแบบเลื่อนตาม",
   "Moonbag trailing stop": "จุดตัดขาดทุนแบบเลื่อนตามของ moonbag",
   "Manual close": "ปิดเอง",
+  "RSI 70, took profit": "RSI ถึง 70 ทำกำไร",
+  "Held for 3 days": "ถือครบ 3 วัน",
+  "Not watched for too long": "ไม่ได้เปิดเว็บนานเกินไป",
 
   "Test signal · paper entry only": "สัญญาณทดสอบ · เข้าเทรดจำลองเท่านั้น",
   "no strategy is enabled.": "ยังไม่ได้เปิดใช้กลยุทธ์",
@@ -47,7 +50,6 @@ const PATTERNS: [RegExp, (...parts: string[]) => string][] = [
   [/^Liquidity under the (\S+) USD floor$/, (usd) => `สภาพคล่องต่ำกว่าขั้นต่ำ ${usd} USD`],
   [/^Pool is younger than (\S+) days$/, (days) => `พูลอายุไม่ถึง ${days} วัน`],
   [/^Only (\S+) unique buyers in 5m$/, (count) => `มีผู้ซื้อไม่ซ้ำแค่ ${count} รายใน 5 นาที`],
-  [/^Modeled slippage (\S+)% exceeds the cap$/, (pct) => `สลิปเพจโดยประมาณ ${pct}% เกินเพดาน`],
   [/^Cooldown (\S+)s still running$/, (sec) => `ยังอยู่ในช่วงพัก ${sec} วินาที`],
   [/^Paper entry (\S+) SOL · not a live swap$/, (sol) => `เข้าเทรดจำลอง ${sol} SOL · ไม่ใช่สวอปจริง`],
   [/^Paper snipe from (.+)\. Nothing was signed\.$/, (tag) => `สไนป์จำลองจาก ${tag} ไม่มีการเซ็นใดๆ`],

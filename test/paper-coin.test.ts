@@ -62,7 +62,7 @@ describe("manual paper orders", () => {
       // Once only: a later coin price does not change it again.
       expect(inDollars(now, { BNB: 800 })).toBe(now);
     }
-    expect(realizedPnl(inDollars(closed, coinUsd))).toBeLessThan(0);
+    expect(realizedPnl(inDollars(closed, coinUsd))).toBeCloseTo(0, 10); // sold at the price it was bought
     expect(inDollars(old, {})).toBe(old);
   });
 });

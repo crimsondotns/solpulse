@@ -27,10 +27,9 @@ describe("the buy point on a coin's page", () => {
 
   it("says the same as the rule once a bar has crashed and closed", () => {
     const e = entryOf(coin, [...flat, crash], now)!;
-    expect([e.passed, e.total]).toEqual([10, 10]);
-    expect(entryOf({ ...coin, mint: "base:0xaa" }, [...flat, crash], now)!.passed).toBe(9);
+    expect([e.passed, e.total]).toEqual([9, 9]);
     // Not while that bar is still open.
-    expect(entryOf(coin, [...flat, crash], now - 60)!.passed).toBeLessThan(10);
+    expect(entryOf(coin, [...flat, crash], now - 60)!.passed).toBeLessThan(9);
   });
 
   it("has none before there are enough bars", () => {

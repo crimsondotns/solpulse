@@ -1,5 +1,5 @@
-import { isChain } from "./chains";
-import type { BarSource } from "./types";
+import { isChain } from "./chains.js";
+import type { BarSource } from "./types.js";
 
 /** These end up in an address the server asks, so only plain names and addresses pass. */
 export function isBarSource(x: unknown): x is BarSource {
