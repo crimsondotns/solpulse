@@ -1,3 +1,5 @@
+import type { ChainId } from "./chains";
+
 export interface LiveTokenSnapshot {
   mint: string;
   symbol: string;
@@ -23,6 +25,15 @@ export interface LiveTokenSnapshot {
   lastTickTs: number | null;
   pairUrl: string;
   socials: TokenSocial[];
+  bars?: BarSource; // missing on a coin saved before it was known
+}
+
+/** Where DEX Screener keeps a pool's bars. `feed` is its own name for the kind of pool. */
+export interface BarSource {
+  feed: string;
+  chain: ChainId;
+  pool: string;
+  quote: string;
 }
 
 export interface TokenSocial {
@@ -120,6 +131,7 @@ export interface TriggerEvent {
 }
 
 export interface DexRow {
+  bars?: BarSource;
   mint: string; // see chains.ts: "bsc:0x…" outside Solana
   trend?: "6h" | "5m"; // the trending list it came from; "5m" is only in the 5-minute one
   symbol: string;

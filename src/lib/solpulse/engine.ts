@@ -608,6 +608,7 @@ function rowToSnapshot(row: DexRow, now: number): LiveTokenSnapshot {
     lastTickTs: now,
     pairUrl: dexUrl(row.mint, row.pairAddress),
     socials: row.socials,
+    bars: row.bars,
   };
 }
 

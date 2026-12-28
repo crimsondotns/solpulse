@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { LiveTokenSnapshot, TriggerEvent } from "@/lib/solpulse/types";
 import {
   deltaTone,
@@ -9,6 +9,7 @@ import {
   formatUsd,
   toneClass,
 } from "@/lib/solpulse/format";
+import { useChartLink } from "@/lib/solpulse/chart-link";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
 import { swapSolForMint } from "@/lib/solpulse/swap";
@@ -110,12 +111,15 @@ export function PairPage(props: PairPageProps) {
 function Chart({ token, theme }: { token: LiveTokenSnapshot; theme: "dark" | "light" }) {
   const { t } = useI18n();
   const [ready, setReady] = useState(false);
+  const frame = useRef<HTMLIFrameElement>(null);
+  useChartLink(frame, token);
   /* A phone has no room for the trade table and the drawing tools: they squash the candles. */
   const [narrow] = useState(() => window.matchMedia("(max-width: 767px)").matches);
   return (
     <div className="relative h-full overflow-hidden rounded-xl border border-line">
       {ready ? null : <div className="shimmer absolute inset-0" aria-hidden="true" />}
       <iframe
+        ref={frame}
         title={fill(t.chartTitle, { symbol: token.symbol })}
         src={dexEmbed(token.pairUrl, theme, narrow)}
         loading="lazy"

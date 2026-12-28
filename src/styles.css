@@ -1423,19 +1423,17 @@ body:has(.glass.telegram) .dialog.settings {
   background: var(--color-canvas);
 }
 
+/* Never wider than its columns: a long name is cut short instead of pushing the last one out. */
 .tape-grid {
   display: flex;
   flex-direction: column;
-  width: max-content;
-  min-width: 100%;
+  min-width: 80.5rem;
 }
 
 .tape-row {
   display: grid;
-  grid-template-columns: minmax(18rem, 1fr) repeat(4, 6.75rem) 8.25rem 7rem 6rem 7rem 5rem 8rem;
+  grid-template-columns: minmax(18rem, 1fr) repeat(4, 5.75rem) 7.5rem 6.5rem 6rem 7rem 5rem 7.5rem;
   align-items: stretch;
-  width: max-content;
-  min-width: 100%;
 }
 
 /* Rows off the screen are not laid out or painted. 62px is a row's height. */
@@ -1514,6 +1512,26 @@ body:has(.glass.telegram) .dialog.settings {
   grid-column: 1 / -1;
   white-space: normal;
   color: var(--color-mute);
+}
+
+/* The pinned name leaves a phone room for the numbers. Its copy button only shows under a mouse. */
+@media (max-width: 767px) {
+  .tape-grid {
+    min-width: 74rem;
+  }
+
+  .tape-row {
+    grid-template-columns: 11.5rem repeat(4, 5.75rem) 7.5rem 6.5rem 6rem 7rem 5rem 7.5rem;
+  }
+
+  .tape-pair {
+    grid-template-columns: 1.5rem 1.75rem minmax(0, 1fr);
+  }
+
+  .tape-pair > :nth-child(4),
+  .tape-head > .tape-pair > [aria-hidden] {
+    display: none;
+  }
 }
 
 .sheet.pin-x .tape-pair {

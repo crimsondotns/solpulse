@@ -1,4 +1,5 @@
 import { CHAIN_IDS, coinId, isChain, type ChainId, type Coin, type CoinPrices } from "./chains";
+import { isBarSource } from "./bar-source";
 import type { DexRow, TokenSocial } from "./types";
 
 /** The top 100 pairs of one chain: liquidity at least $100k, pool at least 72 hours old. */
@@ -121,7 +122,14 @@ export function decodeScreener(buffer: Buffer, now = Date.now()): DexRow[] {
     const created = whole(message(fields, 25) ?? [], 1);
     const createdMs = created > 1e12 ? created : created * 1000;
     const ageDays = createdMs > 0 ? Math.max(0, (now - createdMs) / 86_400_000) : 0;
+    const source = {
+      feed: text(message(fields, 1) ?? [], 1),
+      chain,
+      pool: text(fields, 9),
+      quote: quote ? text(quote, 1) : "",
+    };
     rows.push({
+      bars: isBarSource(source) ? source : undefined,
       mint: coinId(chain, address),
       symbol: base ? text(base, 3) || text(base, 2) : address.slice(0, 4),
       name: base ? text(base, 2) || text(base, 3) : "",
