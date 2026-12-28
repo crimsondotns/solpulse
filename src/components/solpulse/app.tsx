@@ -12,12 +12,13 @@ import { fill, LangProvider, useI18n } from "@/lib/solpulse/i18n";
 import { ThemeProvider } from "@/lib/solpulse/theme";
 import { SideRail, tabOf } from "./nav";
 import { LiveFeed } from "./live-feed";
+import { NewPairs } from "./new-pairs";
 import { PaperLog } from "./shadow-log";
 import { OfficeView } from "./office-view";
 import { Tips } from "./tips";
 import { WalletPicker } from "./wallet-picker";
 
-const TITLES = { live: "pairs", office: "office", shadow: "paperLog" } as const;
+const TITLES = { live: "pairs", new: "newPairs", office: "office", shadow: "paperLog" } as const;
 
 export function SolPulseApp() {
   return (
@@ -40,11 +41,16 @@ function Bench() {
       void navigate({ to: "/pair/$chain/$address", params: splitCoin(mint) }),
     [navigate],
   );
+  const openNew = useCallback(
+    (mint: string) => void navigate({ to: "/new/$chain/$address", params: splitCoin(mint) }),
+    [navigate],
+  );
   const [notice, setNotice] = useState<string | null>(null);
 
   const tokens = useBench((state) => state.tokens);
   const trades = useBench((state) => state.trades);
   const events = useBench((state) => state.events);
+  const feedLive = useBench((state) => state.feedLive);
   useWalletDiscovery();
   useEffect(tellLanguage, [lang]);
 
@@ -96,6 +102,10 @@ function Bench() {
     document.title = `${pairSymbol ?? t[TITLES[tab]]} · SolPulse`;
   }, [pairSymbol, tab, t]);
 
+  const snipe = (mint: string) => {
+    const wallet = useWallet.getState().current;
+    if (wallet) setNotice(useBench.getState().snipe(mint, addressFor(wallet, mint)));
+  };
   const openShadowCount = trades.filter((trade) => trade.status === "OPEN").length;
 
   return (
@@ -114,11 +124,16 @@ function Bench() {
             onOpen={openPair}
             onBack={() => void navigate({ to: "/" })}
             notice={notice}
-            onSnipe={(mint) => {
-              const wallet = useWallet.getState().current;
-              if (!wallet) return;
-              setNotice(useBench.getState().snipe(mint, addressFor(wallet, mint)));
-            }}
+            onSnipe={snipe}
+          />
+        ) : null}
+        {tab === "new" ? (
+          <NewPairs
+            pair={pair}
+            listed={pair && feedLive ? tokensByMint.get(pair) : undefined}
+            onOpen={openNew}
+            notice={notice}
+            onSnipe={snipe}
           />
         ) : null}
         {tab === "office" ? <OfficeView /> : null}

@@ -27,7 +27,7 @@ interface PairPageProps {
   held: Marks["held"];
   event: TriggerEvent | null;
   notice: string | null;
-  onSnipe: () => void;
+  onSnipe?: () => void; // missing on a coin that can only be looked at
 }
 
 /**
@@ -64,14 +64,21 @@ export function PairPage(props: PairPageProps) {
 
   return (
     <div className="panel-in flex h-full min-h-0 flex-col">
-      <PairHeader token={token} surge={props.surge} order={<OrderButton {...props} />} />
+      <PairHeader
+        token={token}
+        surge={props.surge}
+        order={props.onSnipe ? <OrderButton {...props} onSnipe={props.onSnipe} /> : null}
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto [container-type:size]">
         {/* Exactly one screen: the chart takes the height that is left. */}
         <div className="flex h-[100cqh] min-h-96 flex-col">
           <dl className="flex shrink-0 justify-between gap-5 overflow-x-auto px-4 py-2 md:px-8">
             {stats.map(([label, value, tone]) => (
-              <div key={label} className="flex shrink-0 flex-row-reverse items-baseline gap-1.5 whitespace-nowrap">
+              <div
+                key={label}
+                className="flex shrink-0 flex-row-reverse items-baseline gap-1.5 whitespace-nowrap"
+              >
                 <dt className="text-xs text-mute">{label}</dt>
                 <dd className={`text-lg font-medium tabular-nums ${tone}`}>{value}</dd>
               </div>
@@ -108,11 +115,13 @@ export function PairPage(props: PairPageProps) {
         </div>
       </div>
       {/* On a phone the button that buys stays on the bottom edge. */}
-      <div className="@container shrink-0">
-        <div className="border-t border-line px-4 py-2.5 @4xl:hidden [&>div>button]:h-11 [&>div>button]:flex-1">
-          <OrderButton {...props} />
+      {props.onSnipe ? (
+        <div className="@container shrink-0">
+          <div className="border-t border-line px-4 py-2.5 @4xl:hidden [&>div>button]:h-11 [&>div>button]:flex-1">
+            <OrderButton {...props} onSnipe={props.onSnipe} />
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -166,7 +175,7 @@ function dexEmbed(pairUrl: string, theme: "dark" | "light", narrow: boolean) {
   return `${base}?${params.toString()}`;
 }
 
-function OrderButton({ token, onSnipe }: PairPageProps) {
+function OrderButton({ token, onSnipe }: PairPageProps & { onSnipe: () => void }) {
   const family = familyOf(token.mint);
   const swapOn = useBench((state) => state.liveSwap);
   const liveSwap = swapOn && family === "solana"; // the only chain a real swap is built for

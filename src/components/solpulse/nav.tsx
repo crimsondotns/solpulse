@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
-import { Activity, Cat, Check, ChevronDown, PanelLeft, ScrollText, Settings, Wallet } from "lucide-react";
+import { Activity, Sparkles, Cat, Check, ChevronDown, PanelLeft, ScrollText, Settings, Wallet } from "lucide-react";
 import { disconnectWallet, useWallet } from "@/lib/solpulse/wallet";
 import { useI18n } from "@/lib/solpulse/i18n";
 import { useTheme } from "@/lib/solpulse/theme";
@@ -10,10 +10,11 @@ import { TipStylePicker } from "./tips";
 import { ConfirmDialog } from "./confirm";
 import { WalletMenu } from "./wallet-menu";
 
-export type NavTab = "live" | "office" | "shadow";
+export type NavTab = "live" | "new" | "office" | "shadow";
 
 const NAV_ITEMS = [
   { id: "live", to: "/", label: "pairs", icon: Activity },
+  { id: "new", to: "/new", label: "newPairs", icon: Sparkles },
   { id: "office", to: "/office", label: "office", icon: Cat },
   { id: "shadow", to: "/paper", label: "paperLog", icon: ScrollText },
 ] as const;

@@ -517,7 +517,7 @@ function advanceTrade(trade: ShadowTrade, token: LiveTokenSnapshot | undefined, 
   return { ...marked, sellFrom: trade.sellFrom ?? now, bars: trade.bars ?? token?.bars };
 }
 
-function rowToSnapshot(row: DexRow, now: number): LiveTokenSnapshot {
+export function rowToSnapshot(row: DexRow, now: number): LiveTokenSnapshot {
   return {
     mint: row.mint,
     symbol: row.symbol,

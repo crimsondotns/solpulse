@@ -145,10 +145,12 @@ export function CopyAddressButton({ mint }: { mint: string }) {
 /** A real link, so the browser can open it in a new tab; a plain click stays in this one. */
 export function PairLink({
   mint,
+  under,
   onOpen,
   ...rest
 }: Omit<ComponentProps<"a">, "href" | "onClick"> & {
   mint: string;
+  under?: "pair" | "new";
   onOpen: (mint: string) => void;
 }) {
   const open = (event: MouseEvent) => {
@@ -156,7 +158,7 @@ export function PairLink({
     event.preventDefault();
     onOpen(mint);
   };
-  return <a {...rest} href={pairPath(mint)} draggable={false} onClick={open} />;
+  return <a {...rest} href={pairPath(mint, under)} draggable={false} onClick={open} />;
 }
 
 export function OutboundLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {

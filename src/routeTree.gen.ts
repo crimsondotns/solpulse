@@ -11,8 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as AppNewRouteImport } from './routes/_app.new'
 import { Route as AppOfficeRouteImport } from './routes/_app.office'
 import { Route as AppPaperRouteImport } from './routes/_app.paper'
+import { Route as AppNewChainAddressRouteImport } from './routes/_app.new.$chain.$address'
 import { Route as AppPairChainAddressRouteImport } from './routes/_app.pair.$chain.$address'
 
 const AppRoute = AppRouteImport.update({
@@ -22,6 +24,11 @@ const AppRoute = AppRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNewRoute = AppNewRouteImport.update({
+  id: '/new',
+  path: '/new',
   getParentRoute: () => AppRoute,
 } as any)
 const AppOfficeRoute = AppOfficeRouteImport.update({
@@ -34,6 +41,11 @@ const AppPaperRoute = AppPaperRouteImport.update({
   path: '/paper',
   getParentRoute: () => AppRoute,
 } as any)
+const AppNewChainAddressRoute = AppNewChainAddressRouteImport.update({
+  id: '/$chain/$address',
+  path: '/$chain/$address',
+  getParentRoute: () => AppNewRoute,
+} as any)
 const AppPairChainAddressRoute = AppPairChainAddressRouteImport.update({
   id: '/pair/$chain/$address',
   path: '/pair/$chain/$address',
@@ -42,35 +54,55 @@ const AppPairChainAddressRoute = AppPairChainAddressRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/new': typeof AppNewRouteWithChildren
   '/office': typeof AppOfficeRoute
   '/paper': typeof AppPaperRoute
+  '/new/$chain/$address': typeof AppNewChainAddressRoute
   '/pair/$chain/$address': typeof AppPairChainAddressRoute
 }
 export interface FileRoutesByTo {
+  '/new': typeof AppNewRouteWithChildren
   '/office': typeof AppOfficeRoute
   '/paper': typeof AppPaperRoute
   '/': typeof AppIndexRoute
+  '/new/$chain/$address': typeof AppNewChainAddressRoute
   '/pair/$chain/$address': typeof AppPairChainAddressRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/_app/new': typeof AppNewRouteWithChildren
   '/_app/office': typeof AppOfficeRoute
   '/_app/paper': typeof AppPaperRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/new/$chain/$address': typeof AppNewChainAddressRoute
   '/_app/pair/$chain/$address': typeof AppPairChainAddressRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/office' | '/paper' | '/pair/$chain/$address'
+  fullPaths:
+    | '/'
+    | '/new'
+    | '/office'
+    | '/paper'
+    | '/new/$chain/$address'
+    | '/pair/$chain/$address'
   fileRoutesByTo: FileRoutesByTo
-  to: '/office' | '/paper' | '/' | '/pair/$chain/$address'
+  to:
+    | '/new'
+    | '/office'
+    | '/paper'
+    | '/'
+    | '/new/$chain/$address'
+    | '/pair/$chain/$address'
   id:
     | '__root__'
     | '/_app'
+    | '/_app/new'
     | '/_app/office'
     | '/_app/paper'
     | '/_app/'
+    | '/_app/new/$chain/$address'
     | '/_app/pair/$chain/$address'
   fileRoutesById: FileRoutesById
 }
@@ -94,6 +126,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/new': {
+      id: '/_app/new'
+      path: '/new'
+      fullPath: '/new'
+      preLoaderRoute: typeof AppNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/office': {
       id: '/_app/office'
       path: '/office'
@@ -108,6 +147,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPaperRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/new/$chain/$address': {
+      id: '/_app/new/$chain/$address'
+      path: '/$chain/$address'
+      fullPath: '/new/$chain/$address'
+      preLoaderRoute: typeof AppNewChainAddressRouteImport
+      parentRoute: typeof AppNewRoute
+    }
     '/_app/pair/$chain/$address': {
       id: '/_app/pair/$chain/$address'
       path: '/pair/$chain/$address'
@@ -118,7 +164,19 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppNewRouteChildren {
+  AppNewChainAddressRoute: typeof AppNewChainAddressRoute
+}
+
+const AppNewRouteChildren: AppNewRouteChildren = {
+  AppNewChainAddressRoute: AppNewChainAddressRoute,
+}
+
+const AppNewRouteWithChildren =
+  AppNewRoute._addFileChildren(AppNewRouteChildren)
+
 interface AppRouteChildren {
+  AppNewRoute: typeof AppNewRouteWithChildren
   AppOfficeRoute: typeof AppOfficeRoute
   AppPaperRoute: typeof AppPaperRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -126,6 +184,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppNewRoute: AppNewRouteWithChildren,
   AppOfficeRoute: AppOfficeRoute,
   AppPaperRoute: AppPaperRoute,
   AppIndexRoute: AppIndexRoute,

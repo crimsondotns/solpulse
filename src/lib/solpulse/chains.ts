@@ -90,14 +90,22 @@ export function splitCoin(id: string): { chain: ChainId; address: string } {
   return isChain(chain) ? { chain, address: id.slice(at + 1) } : { chain: "solana", address: id };
 }
 
+/** Whether it can be a coin's id at all, before it goes into an address we ask. */
+export function isCoinId(id: string): boolean {
+  const { chain, address } = splitCoin(String(id));
+  return chain === "solana"
+    ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)
+    : /^0x[0-9a-f]{40}$/.test(address);
+}
+
 export function chainOf(id: string): Chain {
   return CHAINS[splitCoin(id).chain];
 }
 
-/** The coin's own page in this app. */
-export function pairPath(id: string): string {
+/** The coin's own page in this app, under Pairs or under New Pairs. */
+export function pairPath(id: string, under: "pair" | "new" = "pair"): string {
   const { chain, address } = splitCoin(id);
-  return `/pair/${chain}/${address}`;
+  return `/${under}/${chain}/${address}`;
 }
 
 export function dexUrl(id: string, pool?: string): string {

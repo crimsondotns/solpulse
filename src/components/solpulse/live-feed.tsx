@@ -1,16 +1,17 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import type { LiveTokenSnapshot, TriggerEvent } from "@/lib/solpulse/types";
 import { deltaTone, formatAge, formatCount, formatPct, formatPrice, formatUsd, toneClass } from "@/lib/solpulse/format";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import { useBench } from "@/lib/solpulse/store";
-import { CHAIN_IDS, CHAINS, dexUrl, splitCoin, type ChainId } from "@/lib/solpulse/chains";
-import { ChainIcon, CopyAddressButton, OutboundLink, PairLink, PairSocials, TokenAvatar } from "./primitives";
+import { dexUrl, splitCoin, type ChainId } from "@/lib/solpulse/chains";
+import { CopyAddressButton, OutboundLink, PairLink, PairSocials, TokenAvatar } from "./primitives";
 import { limitsOf, loadFilter, passes, saveFilter, type PairFilter } from "@/lib/solpulse/pair-filter";
 import { PairFilterButton } from "./pair-filter";
 import { PairPage } from "./pair-page";
 import { useSavedSort, type Sort } from "@/lib/solpulse/saved-sort";
 import { Sheet } from "./sheet";
+import { ListBar, SortHead, TapeSkeleton } from "./tape-parts";
 import { SurgeMark } from "./surge-mark";
 import { useMarks } from "@/lib/solpulse/use-marks";
 import type { Surge } from "@/swap/surge";
@@ -54,7 +55,6 @@ export function LiveFeed(props: LiveFeedProps) {
 
   const { surges, checks, held } = useMarks();
   const [query, setQuery] = useState("");
-  const [focused, setFocused] = useState(false);
   const [savedSort, setSort] = useSavedSort("pairs", SORT_KEYS);
   const { key: sortKey, desc } = savedSort ?? USUAL;
   const [chain, setChain] = useState<ChainId | null>(null);
@@ -65,7 +65,6 @@ export function LiveFeed(props: LiveFeedProps) {
     setFilter(next);
     saveFilter(next);
   };
-  const searchRef = useRef<HTMLInputElement | null>(null);
   const prevPrices = useRef<Map<string, number>>(new Map());
   const [flash, setFlash] = useState<Record<string, "up" | "down">>({});
 
@@ -82,24 +81,6 @@ export function LiveFeed(props: LiveFeedProps) {
     }
     if (changed) setFlash((current) => ({ ...current, ...updates }));
   }, [tokens]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const typing =
-        target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
-      if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        searchRef.current?.focus();
-      } else if (event.key === "Escape" && document.activeElement === searchRef.current) {
-        if (query) setQuery("");
-        else searchRef.current?.blur();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [query]);
 
   const recentSignals = useMemo(() => {
     const cutoff = Date.now() - 60_000;
@@ -180,49 +161,9 @@ export function LiveFeed(props: LiveFeedProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <h1 className="sr-only">{t.pairs}</h1>
-      <div className="sticky top-0 z-20 bg-canvas px-4 py-4 md:px-8">
-        <div className="flex flex-col gap-4 min-[90rem]:flex-row min-[90rem]:items-center min-[90rem]:justify-between">
-          <div role="group" aria-label={t.chain} className="flex min-w-0 gap-2 overflow-x-auto">
-            <button type="button" aria-pressed={!chain} onClick={() => setChain(null)} className="chip shrink-0">
-              {t.allChains}
-            </button>
-            {CHAIN_IDS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={chain === id}
-                onClick={() => setChain(chain === id ? null : id)}
-                className="chip inline-flex shrink-0 items-center gap-1.5"
-              >
-                <ChainIcon chain={id} className="size-4" />
-                {CHAINS[id].name}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-2 min-[90rem]:shrink-0">
-            <div className="composer flex h-9 min-w-0 flex-1 items-center gap-2 px-4 min-[90rem]:w-64 min-[90rem]:flex-none">
-              <Search className="size-4 shrink-0 text-mute" strokeWidth={1.5} />
-              <input
-                ref={searchRef}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                placeholder={t.searchPlaceholder}
-                className="h-full min-w-0 flex-1 bg-transparent text-base leading-6 outline-none placeholder:text-mute"
-              />
-              {query ? (
-                <button type="button" aria-label={t.clearSearch} onClick={() => setQuery("")} className="text-mute">
-                  <X className="size-4" strokeWidth={1.5} />
-                </button>
-              ) : !focused ? (
-                <kbd className="num hidden text-xs text-mute sm:inline">/</kbd>
-              ) : null}
-            </div>
-            <PairFilterButton filter={filter} onChange={changeFilter} shown={rows.length} total={tokens.length} />
-          </div>
-        </div>
-      </div>
+      <ListBar chain={chain} onChain={setChain} query={query} onQuery={setQuery}>
+        <PairFilterButton filter={filter} onChange={changeFilter} shown={rows.length} total={tokens.length} />
+      </ListBar>
 
       <div className="panel-in flex min-h-0 flex-1 flex-col gap-6 overflow-hidden px-4 py-6 md:px-8">
         {notice ? (
@@ -283,82 +224,6 @@ export function LiveFeed(props: LiveFeedProps) {
             )}
           </Sheet>
       </div>
-    </div>
-  );
-}
-
-function TapeSkeleton() {
-  return (
-    <div className="tape-grid" aria-hidden="true">
-      {Array.from({ length: 12 }, (_, index) => (
-        <div className="tape-row" key={index}>
-          <div className="tape-pair">
-            <span className="shimmer h-3 w-6 rounded-full" />
-            <span className="shimmer size-7 rounded-full" />
-            <span className="flex min-w-0 flex-1 flex-col gap-2">
-              <span className="shimmer h-3 w-24 rounded-full" />
-              <span className="shimmer h-3 w-16 rounded-full" />
-            </span>
-            <span className="size-9 shrink-0" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-12 rounded-full" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-12 rounded-full" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-12 rounded-full" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-12 rounded-full" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-14 rounded-full" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-16 rounded-full" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-10 rounded-full" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-14 rounded-full" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-10 rounded-full" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-14 rounded-full" />
-          </div>
-          <div className="tape-num">
-            <span className="shimmer h-3 w-8 rounded-full" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function SortHead({
-  label,
-  title,
-  active,
-  onClick,
-  icon: Icon,
-}: {
-  label: string;
-  title?: string;
-  active: boolean;
-  onClick: () => void;
-  icon: typeof ArrowDown;
-}) {
-  return (
-    <div className="tape-num" role="columnheader">
-      <button type="button" data-tip={title} onClick={onClick} className={`inline-flex w-full items-center justify-end gap-1 ${active ? "text-ink" : ""}`}>
-        {active ? <Icon className="size-3" strokeWidth={1.5} /> : null}
-        {label}
-      </button>
     </div>
   );
 }

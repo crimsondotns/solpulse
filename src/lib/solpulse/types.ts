@@ -144,6 +144,10 @@ export interface DexRow {
   volume24hUsd: number;
   traders24h: number;
   buyers5m: number;
+  volume1hUsd: number;
+  buys1h: number;
+  sells1h: number;
+  boosts: number; // paid promotion on DEX Screener that is running now
   socials: TokenSocial[];
 }
 
