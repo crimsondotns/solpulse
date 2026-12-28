@@ -104,13 +104,26 @@ export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    const area = document.createElement("textarea");
-    area.value = text;
-    topLayer().appendChild(area);
-    area.select();
-    document.execCommand("copy");
-    area.remove();
+    copySelected(text);
   }
+}
+
+/**
+ * The way that also works on the network address, where browsers give no clipboard. It selects plain
+ * text, not a field: a field would take the focus, and the tip or menu that was pressed would close
+ * before its check mark shows.
+ */
+function copySelected(text: string) {
+  const holder = document.createElement("span");
+  holder.textContent = text;
+  holder.style.cssText =
+    "position:fixed;top:0;opacity:0;white-space:pre;user-select:text;-webkit-user-select:text";
+  topLayer().appendChild(holder);
+  const selection = window.getSelection();
+  selection?.selectAllChildren(holder);
+  document.execCommand("copy");
+  selection?.removeAllRanges();
+  holder.remove();
 }
 
 export function CopyAddressButton({ mint }: { mint: string }) {
