@@ -63,6 +63,7 @@ interface WalletState {
   current: Connection | null;
   connecting: string | null;
   failed: string | null;
+  mute: boolean; // the failed one never answered
   pickerOpen: boolean;
   openPicker: () => void;
   closePicker: () => void;
@@ -74,6 +75,7 @@ export const useWallet = create<WalletState>()((set) => ({
   current: null,
   connecting: null,
   failed: null,
+  mute: false,
   pickerOpen: false,
   openPicker: () => set({ pickerOpen: true, failed: null }),
   closePicker: () => {
@@ -170,13 +172,36 @@ function adopt(found: FoundWallet, family: Family, account: Account) {
 
 const saidNo = (error: unknown) => (error as { code?: number } | null)?.code === 4001;
 
+const ANSWER_MS = 2_000;
+
+/**
+ * Phantom shows itself on the network address, then answers nothing there, not even a refusal. So it
+ * is first asked something that needs no approval, which a wallet that works answers at once.
+ */
+async function answers(found: FoundWallet, family: Family): Promise<boolean> {
+  if (window.isSecureContext) return true;
+  return Promise.race([
+    askAccount(found, family, true).then(
+      () => true,
+      () => true, // a refusal is an answer
+    ),
+    new Promise<boolean>((resolve) => window.setTimeout(resolve, ANSWER_MS, false)),
+  ]);
+}
+
 /** Asks for every kind of address the wallet has. One that it does not give is left out. */
 export async function connectWallet(found: FoundWallet): Promise<void> {
   const mine = ++attempt;
-  useWallet.setState({ connecting: found.id, failed: null });
+  useWallet.setState({ connecting: found.id, failed: null, mute: false });
   const got: [Family, Account][] = [];
+  let mute = false;
   for (const family of FAMILIES) {
     if (!found[family]) continue;
+    if (!(await answers(found, family))) {
+      mute = true;
+      continue;
+    }
+    if (mine !== attempt) return;
     try {
       const account = await askAccount(found, family, false);
       if (account) got.push([family, account]);
@@ -190,7 +215,7 @@ export async function connectWallet(found: FoundWallet): Promise<void> {
   useWallet.setState(
     got.length
       ? { connecting: null, failed: null, pickerOpen: false }
-      : { connecting: null, failed: found.name },
+      : { connecting: null, failed: found.name, mute },
   );
 }
 

@@ -36,6 +36,7 @@ function PickerDialog() {
   const current = useWallet((state) => state.current);
   const connecting = useWallet((state) => state.connecting);
   const failed = useWallet((state) => state.failed);
+  const mute = useWallet((state) => state.mute);
   const close = useWallet((state) => state.closePicker);
   const dialog = useRef<HTMLDivElement>(null);
 
@@ -107,7 +108,7 @@ function PickerDialog() {
                 type="button"
                 className={`purse-card ${connecting === wallet.id ? "is-up" : ""}`}
                 style={cardColor(wallet.name)}
-                disabled={connecting !== null}
+                disabled={connecting === wallet.id}
                 onClick={() => void connectWallet(wallet)}
               >
                 {wallet.icon ? <img src={wallet.icon} alt="" /> : <WalletMark name={wallet.name} />}
@@ -136,7 +137,7 @@ function PickerDialog() {
                   ? t.walletFailed
                   : t.chooseWallet}
             </h2>
-            {failed && <p>{fill(t.walletRetry, { wallet: failed })}</p>}
+            {failed && <p>{fill(mute ? t.walletMute : t.walletRetry, { wallet: failed })}</p>}
             {!found.length && !window.isSecureContext && <p>{t.walletAddress}</p>}
           </div>
           <button type="button" aria-label={t.cancel} onClick={close}>

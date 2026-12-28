@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="8" fill="#1E1D1D"/>
-  <circle cx="16" cy="16" r="7.2" fill="none" stroke="#E6E5E3" stroke-width="1.6"/>
-  <circle cx="16" cy="16" r="1.5" fill="#E6E5E3"/>
+  <!-- A pulse line that rises into a cat's ears -->
+  <rect width="32" height="32" rx="8" fill="#17181a"/>
+  <path d="M2.5 23.5H7L10.8 7.5 16 14.5 21.2 7.5 25 23.5H29.5" fill="none" stroke="#3dd68c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="12.7" cy="20" r="1.9" fill="#fff"/>
+  <circle cx="19.3" cy="20" r="1.9" fill="#fff"/>
 </svg>
