@@ -16,6 +16,7 @@ export const Route = createRootRoute({
         content:
           "SolPulse follows memecoins on Solana, BNB Chain, Base, Ethereum and Robinhood Chain in 5-minute bars, and paper trades them.",
       },
+      { name: "apple-mobile-web-app-title", content: APP_NAME },
       { name: "theme-color", content: "#1E1D1D" },
     ],
     links: [
