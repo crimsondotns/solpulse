@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
 import {
@@ -88,12 +88,14 @@ export function PairFilterButton({
   onChange,
   shown,
   total,
+  more,
 }: {
   list: FilteredList;
   filter: PairFilter;
   onChange: (filter: PairFilter) => void;
   shown: number;
   total: number;
+  more?: { section: ReactNode; count: number; clear: () => void }; // what only this list has
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -109,7 +111,7 @@ export function PairFilterButton({
     event.preventDefault();
     if (!event.repeat && !event.currentTarget.querySelector("[aria-invalid=true]")) close();
   };
-  const count = limitsOf(filter).length;
+  const count = limitsOf(filter).length + (more?.count ?? 0);
   const names: Record<FilterKey, [label: string, unit: string]> = {
     liquidityUsd: [t.liquidity, "$"],
     marketCapUsd: [t.filter.marketCap, "$"],
@@ -148,6 +150,7 @@ export function PairFilterButton({
             {t.filter.title}
           </h2>
           <div className="pair-filter-list">
+            {more?.section}
             {FILTER_KEYS.map((key) => (
               <Section
                 key={key}
@@ -165,9 +168,10 @@ export function PairFilterButton({
           <button
             type="button"
             className="btn-soft"
-            disabled={!Object.values(filter).some((x) => x.min || x.max)}
+            disabled={!more?.count && !Object.values(filter).some((x) => x.min || x.max)}
             onClick={() => {
               onChange({});
+              more?.clear();
               title.current?.focus(); // this button is about to be disabled, and would lose the keys
             }}
           >
@@ -179,7 +183,60 @@ export function PairFilterButton({
   );
 }
 
-/** One folded row: ready-made limits and the two amounts to type. Opening one closes the others. */
+/** One folded row of the dialog. Opening one closes the others. */
+function Fold({
+  label,
+  summary,
+  children,
+}: {
+  label: string;
+  summary: string;
+  children: ReactNode;
+}) {
+  return (
+    <details name="pair-filter" className="pair-filter-section">
+      <summary>
+        <span>{label}</span>
+        <span className="pair-filter-now">{summary}</span>
+        <ChevronDown className="size-4" strokeWidth={1.75} aria-hidden="true" />
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+/** A folded row of things to press, any number of them at once. */
+export function PickSection({
+  label,
+  options,
+  picked,
+  onToggle,
+}: {
+  label: string;
+  options: { id: string; label: string }[];
+  picked: string[];
+  onToggle: (id: string) => void;
+}) {
+  const names = options.filter(({ id }) => picked.includes(id)).map((option) => option.label);
+  return (
+    <Fold label={label} summary={names.length > 1 ? String(names.length) : (names[0] ?? "")}>
+      <div className="pair-filter-ready is-wide">
+        {options.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={picked.includes(option.id)}
+            onClick={() => onToggle(option.id)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </Fold>
+  );
+}
+
+/** Ready-made limits and the two amounts to type. */
 function Section({
   ready: choices,
   label,
@@ -205,12 +262,7 @@ function Section({
   const summary = min && max ? `${min} – ${max}` : min ? `> ${min}` : max ? `< ${max}` : "";
 
   return (
-    <details name="pair-filter" className="pair-filter-section">
-      <summary>
-        <span>{label}</span>
-        <span className="pair-filter-now">{summary}</span>
-        <ChevronDown className="size-4" strokeWidth={1.75} aria-hidden="true" />
-      </summary>
+    <Fold label={label} summary={summary}>
       <div className="pair-filter-ready">
         {choices.map(([side, amount]) => {
           const ready = { ...NO_RANGE, [side]: amount };
@@ -244,6 +296,6 @@ function Section({
           </label>
         ))}
       </div>
-    </details>
+    </Fold>
   );
 }

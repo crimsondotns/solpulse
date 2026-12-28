@@ -76,10 +76,12 @@ function TokenPicture({ src }: { src: string }) {
 
 export function TokenAvatar({
   mint,
+  image,
   size = "size-7",
 }: {
   symbol: string;
   mint?: string;
+  image?: string; // from its profile; otherwise the one under its address
   size?: string;
 }) {
   const { chain, address } = splitCoin(mint ?? "");
@@ -89,8 +91,8 @@ export function TokenAvatar({
     <span className={`relative inline-flex shrink-0 ${size}`}>
       {mint ? (
         <TokenPicture
-          key={mint}
-          src={`https://cdn.dexscreener.com/tokens/${chain}/${address}.png`}
+          key={mint + image}
+          src={image ?? `https://cdn.dexscreener.com/tokens/${chain}/${address}.png`}
         />
       ) : (
         NO_PICTURE

@@ -118,6 +118,12 @@ function socialsFrom(profile: Field[] | null): TokenSocial[] {
   return links;
 }
 
+/** A new coin has its picture only here, not yet under its address. */
+const pictureOf = (id: string) =>
+  /^[\w-]{6,80}$/.test(id)
+    ? `https://cdn.dexscreener.com/cms/images/${id}?width=128&height=128&fit=crop&quality=95&format=auto`
+    : undefined;
+
 export function decodeScreener(buffer: Buffer, now = Date.now()): DexRow[] {
   const root = readFields(buffer).find((item) => item.kind === "bytes");
   if (!root || root.kind !== "bytes") return [];
@@ -165,6 +171,7 @@ export function decodeScreener(buffer: Buffer, now = Date.now()): DexRow[] {
       buys1h: whole(message(message(fields, 14) ?? [], 2) ?? [], 1),
       sells1h: whole(message(message(fields, 14) ?? [], 2) ?? [], 2),
       boosts: whole(message(fields, 29) ?? [], 1),
+      image: pictureOf(text(message(message(fields, 27) ?? [], 1) ?? [], 1)),
       socials: socialsFrom(message(fields, 27)),
     });
   }
@@ -282,7 +289,11 @@ export interface ApiPair {
   marketCap?: number;
   pairCreatedAt?: number;
   boosts?: { active?: number };
-  info?: { websites?: { url: string }[]; socials?: { type?: string; url: string }[] };
+  info?: {
+    imageUrl?: string;
+    websites?: { url: string }[];
+    socials?: { type?: string; url: string }[];
+  };
 }
 
 /** The official API's pairs as rows, each coin once with its deepest pool, the deepest coin first. */
@@ -326,6 +337,9 @@ export function rowsFromApi(pairs: ApiPair[], now = Date.now()): DexRow[] {
       buys1h: pair.txns?.h1?.buys ?? 0,
       sells1h: pair.txns?.h1?.sells ?? 0,
       boosts: pair.boosts?.active ?? 0,
+      image: pair.info?.imageUrl?.startsWith("https://cdn.dexscreener.com/")
+        ? pair.info.imageUrl
+        : undefined,
       socials: links.filter(({ url }) => url.startsWith("http")),
     });
   }

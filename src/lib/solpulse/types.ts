@@ -24,6 +24,7 @@ export interface LiveTokenSnapshot {
   uniqueBuyers5m: number;
   lastTickTs: number | null;
   pairUrl: string;
+  image?: string;
   socials: TokenSocial[];
   bars?: BarSource; // missing on a coin saved before it was known
 }
@@ -148,6 +149,7 @@ export interface DexRow {
   buys1h: number;
   sells1h: number;
   boosts: number; // paid promotion on DEX Screener that is running now
+  image?: string; // the picture in its DEX Screener profile, when it has one
   socials: TokenSocial[];
 }
 

@@ -13,7 +13,15 @@ import {
   toneClass,
 } from "@/lib/solpulse/format";
 import { fill, useI18n } from "@/lib/solpulse/i18n";
-import { buyPct, liquidityPct, risksOf, useSavedList, type Risk } from "@/lib/solpulse/new-pairs";
+import {
+  buyPct,
+  isRisk,
+  liquidityPct,
+  RISKS,
+  risksOf,
+  useSavedList,
+  type Risk,
+} from "@/lib/solpulse/new-pairs";
 import {
   limitsOf,
   loadFilter,
@@ -24,18 +32,20 @@ import {
 import { useSavedSort, type Sort } from "@/lib/solpulse/saved-sort";
 import type { DexRow, LiveTokenSnapshot } from "@/lib/solpulse/types";
 import { useMarks } from "@/lib/solpulse/use-marks";
-import { PairFilterButton } from "./pair-filter";
+import { PairFilterButton, PickSection } from "./pair-filter";
 import { PairPage } from "./pair-page";
 import { CopyAddressButton, PairLink, PairSocials, TokenAvatar } from "./primitives";
 import { Sheet } from "./sheet";
 import { ListBar, SortHead, TapeSkeleton } from "./tape-parts";
 
 const SORTS = {
+  risk: (row: DexRow) => risksOf(row).length,
   m5: (row: DexRow) => row.change5mPct,
   h1: (row: DexRow) => row.change1hPct,
   h6: (row: DexRow) => row.change6hPct,
   h24: (row: DexRow) => row.change24hPct,
   volume: (row: DexRow) => row.volume1hUsd,
+  traders: (row: DexRow) => row.traders24h,
   buys: buyPct,
   liquidity: (row: DexRow) => row.liquidityUsd,
   age: (row: DexRow) => row.poolAgeDays,
@@ -68,6 +78,7 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
   const [chain, setChain] = useState<ChainId | null>(null);
   const [starred, setStarred] = useState(false);
   const [stars, toggleStar] = useSavedList("solpulse-new-stars", isCoinId);
+  const [hidden, toggleHidden, showAll] = useSavedList("solpulse-new-hidden", isRisk);
   const [filter, setFilter] = useState<PairFilter>({});
   // After the first draw, which has to match the page the server sent.
   useEffect(() => setFilter(loadFilter("new")), []);
@@ -154,7 +165,8 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
       .filter(
         (row) =>
           (!chain || splitCoin(row.mint).chain === chain) &&
-          passes({ ...row, change1mPct: row.change5mPct }, limits),
+          passes({ ...row, change1mPct: row.change5mPct }, limits) &&
+          !risksOf(row).some((risk) => hidden.includes(risk)),
       )
       .sort((a, b) => {
         const [x, y] = [value(a), value(b)];
@@ -162,8 +174,13 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
         if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
         return desc ? y - x : x - y;
       });
-  }, [rows, extra, found, typed, starred, stars, chain, filter, sortKey, desc]);
+  }, [rows, extra, found, typed, starred, stars, chain, filter, hidden, sortKey, desc]);
 
+  const filtering = limitsOf(filter).length + hidden.length > 0;
+  const clearFilters = () => {
+    changeFilter({});
+    showAll();
+  };
   const total = starred ? stars.length : (rows?.length ?? 0);
 
   // Its page stays, with the last numbers, when the coin leaves the list.
@@ -232,6 +249,18 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
         </button>
         <PairFilterButton
           list="new"
+          more={{
+            count: hidden.length,
+            clear: showAll,
+            section: (
+              <PickSection
+                label={t.fresh.hide}
+                options={RISKS.map((id) => ({ id, label: t.fresh.hides[id] }))}
+                picked={hidden}
+                onToggle={toggleHidden}
+              />
+            ),
+          }}
           filter={filter}
           onChange={changeFilter}
           shown={shown.length}
@@ -252,9 +281,7 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
                   <span className="col-span-3">{t.pair}</span>
                   <span className="size-9 shrink-0" aria-hidden="true" />
                 </div>
-                <div className="tape-num" role="columnheader">
-                  {t.fresh.risk}
-                </div>
+                {head("risk", t.fresh.risk, t.fresh.riskTitle)}
                 {head("m5", t.m5, t.m5Title)}
                 {head("h1", t.h1, t.h1Title)}
                 {head("h6", t.h6, t.h6Title)}
@@ -263,6 +290,7 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
                   {t.price}
                 </div>
                 {head("volume", t.volume, t.fresh.volumeTitle)}
+                {head("traders", t.traders, t.tradersTitle)}
                 {head("buys", t.fresh.buys, t.fresh.buysTitle)}
                 {head("liquidity", t.liquidity)}
                 {head("age", t.age)}
@@ -285,13 +313,13 @@ export function NewPairs({ pair, listed, onOpen, notice, onSnipe }: NewPairsProp
                       ? fill(t.noMatch, { query: typed })
                       : starred && !stars.length
                         ? t.fresh.noStars
-                        : limitsOf(filter).length
+                        : filtering
                           ? t.filter.none
                           : t.noPairs}{" "}
-                    {typed || limitsOf(filter).length ? (
+                    {typed || filtering ? (
                       <button
                         type="button"
-                        onClick={() => (typed ? setQuery("") : changeFilter({}))}
+                        onClick={() => (typed ? setQuery("") : clearFilters())}
                         className="text-ink underline underline-offset-4"
                       >
                         {t.clear}
@@ -353,7 +381,7 @@ const NewRow = memo(
           >
             <StarIcon on={star} />
           </button>
-          <TokenAvatar symbol={symbol} mint={mint} />
+          <TokenAvatar symbol={symbol} mint={mint} image={row.image} />
           <div className="min-w-0 flex-1 overflow-hidden">
             <p className="flex min-w-0 items-center gap-1 font-medium">
               <PairLink {...link} className="truncate" data-tip={symbol}>
@@ -390,6 +418,9 @@ const NewRow = memo(
         </div>
         <div className="tape-num text-mute" role="cell">
           <Told tip={`${t.h24} ${formatUsd(row.volume24hUsd)}`}>{formatUsd(row.volume1hUsd)}</Told>
+        </div>
+        <div className="tape-num text-mute" role="cell">
+          {formatCount(row.traders24h)}
         </div>
         <div className="tape-num text-mute" role="cell">
           {buys === null ? (

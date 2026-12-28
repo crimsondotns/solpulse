@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DexRow } from "./types";
 
-export type Risk = "thin" | "selling" | "dump" | "boost";
+export const RISKS = ["thin", "selling", "dump", "boost"] as const;
+export type Risk = (typeof RISKS)[number];
+export const isRisk = (item: string) => RISKS.includes(item as Risk);
 
 const THIN_USD = 30_000;
 const THIN_PCT = 5; // of the market cap
@@ -49,5 +51,9 @@ export function useSavedList(name: string, known: (item: string) => boolean) {
       }),
     [name],
   );
-  return [list, toggle] as const;
+  const clear = () => {
+    setList([]);
+    localStorage.removeItem(name);
+  };
+  return [list, toggle, clear] as const;
 }

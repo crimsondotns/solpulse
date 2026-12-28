@@ -542,6 +542,7 @@ export function rowToSnapshot(row: DexRow, now: number): LiveTokenSnapshot {
     uniqueBuyers5m: row.buyers5m,
     lastTickTs: now,
     pairUrl: dexUrl(row.mint, row.pairAddress),
+    image: row.image,
     socials: row.socials,
     bars: row.bars,
   };

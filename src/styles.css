@@ -916,6 +916,11 @@ body:has(.glass.telegram) .dialog.settings {
   font-variant-numeric: tabular-nums;
 }
 
+.pair-filter-ready.is-wide {
+  grid-template-columns: repeat(2, 1fr);
+  padding-bottom: 16px;
+}
+
 .pair-filter-ready button:hover {
   background: var(--color-wash);
 }
@@ -1509,8 +1514,12 @@ body:has(.glass.telegram) .dialog.settings {
 }
 
 /* The column after the name holds up to four marks. */
+.tape-grid.is-new {
+  min-width: 89rem;
+}
+
 .tape-grid.is-new .tape-row {
-  grid-template-columns: minmax(15.5rem, 1fr) 7rem repeat(4, 5.75rem) 7rem 6rem 5.5rem 7rem 5rem 7.5rem;
+  grid-template-columns: minmax(15.5rem, 1fr) 7rem repeat(4, 5.75rem) 7rem 6rem 5.5rem 5.5rem 7rem 5rem 7.5rem;
 }
 
 .buy-bar {
@@ -1543,8 +1552,12 @@ body:has(.glass.telegram) .dialog.settings {
     grid-template-columns: 11.5rem repeat(4, 5.75rem) 7rem 6rem 5.5rem 7rem 5rem 7.5rem 4.5rem;
   }
 
+  .tape-grid.is-new {
+    min-width: 85rem;
+  }
+
   .tape-grid.is-new .tape-row {
-    grid-template-columns: 11.5rem 7rem repeat(4, 5.75rem) 7rem 6rem 5.5rem 7rem 5rem 7.5rem;
+    grid-template-columns: 11.5rem 7rem repeat(4, 5.75rem) 7rem 6rem 5.5rem 5.5rem 7rem 5rem 7.5rem;
   }
 
   .tape-pair {

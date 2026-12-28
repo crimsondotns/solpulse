@@ -40,6 +40,9 @@ const COPY = {
       trades: "1h: {buys} buys, {sells} sells",
       ofCap: "{pct}% of market cap",
       risk: "Risk",
+      riskTitle: "Number of warnings",
+      hide: "Hide risks",
+      hides: { thin: "Thin liquidity", selling: "More sells", dump: "Falling hard", boost: "Paid boost" },
       risks: {
         thin: "Thin liquidity",
         selling: "More sells than buys, 1h",
@@ -373,6 +376,9 @@ const COPY = {
       trades: "1 ชม.: ซื้อ {buys} ขาย {sells}",
       ofCap: "{pct}% ของมูลค่าตลาด",
       risk: "เสี่ยง",
+      riskTitle: "จำนวนคำเตือน",
+      hide: "ซ่อนที่เสี่ยง",
+      hides: { thin: "สภาพคล่องบาง", selling: "แรงขายนำ", dump: "ร่วงแรง", boost: "จ่ายโปรโมต" },
       risks: {
         thin: "สภาพคล่องบาง",
         selling: "ขายมากกว่าซื้อใน 1 ชม.",
