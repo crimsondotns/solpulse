@@ -134,6 +134,23 @@ next. They are shown in the app only: the paper trader ignores them. To be score
 rest, with these limits as they stand: does a coin rise 10% before falling 5% within 4 hours more often
 after a mark than at random minutes of the same coins and days, and does buying then beat its costs?
 
+**What a limit of one day would give, noted since 2026-12-29 at the user's request.** `rule.ts` did not
+change and nothing is sold by this. Each trade of both files, controls too, also gets `day1Pct`: its result
+if it had been sold after 24 hours at the latest, from the real quote of the first bar it could be sold on
+after that. A trade sold earlier has the same result twice.
+
+- *Where it comes from:* on the two used-up histories the average stayed the same (+3.99 and +3.91% against
+  +3.95 and +4.02%) while the average loss went from about -30 to -25%. Many exits were compared, so this
+  is an idea and no proof.
+- *Compared* once, at the verdict, on exactly its trades. The limit is worth a run of its own if the mean
+  of the difference, trade by trade, is above 0, also without the 3 coins that help it most. It never
+  decides the verdict of the rule itself.
+- *A new trade can start sooner* once a coin is sold sooner. That is not counted here.
+- *Pools and dead coins:* `poolUsd` is the coin's liquidity at the buy and `poolLeftPct` the least of it
+  that was left while held, corrected for the price. Coins that left the website have no value for it. A
+  trade that ends at -90% or worse is counted as dead. The histories hold almost none, and 2 to 4 in 100
+  would take the whole profit, so this count is reported beside any verdict.
+
 **Every coin on the website, added 2026-12-28 at the user's request.** `wide.ts` reads all coins the pairs
 page lists, on five chains, at each bar, after the main test has finished with that bar. Memecoins the
 recorder does not follow are bought on paper with the same rule, quotes and exits, in `data/paper5m-wide.db`.

@@ -11,6 +11,7 @@ import type { WideSnapshot } from "./wide.js";
 import type { TokenSocial } from "../lib/solpulse/types.js";
 
 const NO_ROUTE_BARS = 6; // half an hour of answers that say it cannot be sold
+const DAY_SEC = 86_400;
 const LATE_SEC = 300; // the test bought one bar later; after that the price is not the signal's
 const MAX_COST_PCT = 3; // buying and selling straight back, fees included
 const CONTROLS = 2; // random coins bought beside each of the rule's, to compare it with
@@ -73,7 +74,14 @@ export interface Trade {
   judgedBar: number; // end of the last bar it was judged on
   missedBars: number; // bars it was held but not judged on, because the bot or a source was down
   closedAt: number | null;
+  day1Pct: number | null; // what selling after a day at the latest gave; null until that is known
+  day1At: number | null;
+  poolUsd: number | null; // the coin's liquidity when it was bought
+  poolLeftPct: number | null; // least of it left while held, leaving out what the price itself did
 }
+
+/** Added after the first trades were stored. */
+const LATER_COLUMNS = ["day1Pct REAL", "day1At INTEGER", "poolUsd REAL", "poolLeftPct REAL"];
 
 export class PaperStore {
   private readonly db: Database.Database;
@@ -96,6 +104,13 @@ export class PaperStore {
       -- When the example portfolio stopped buying. It stays stopped, also after a restart.
       CREATE TABLE IF NOT EXISTS brake (at INTEGER PRIMARY KEY, fallPct REAL NOT NULL);
     `);
+    const known = this.db.pragma("table_info(trades)") as { name: string }[];
+    for (const column of LATER_COLUMNS)
+      if (!known.some(({ name }) => name === column.split(" ")[0]))
+        this.db.exec(`ALTER TABLE trades ADD COLUMN ${column}`);
+    // Sold within a day: the one-day limit would have changed nothing.
+    this.db.exec(`UPDATE trades SET day1Pct = markPct, day1At = closedAt
+                  WHERE day1At IS NULL AND closedAt - loggedAt < ${DAY_SEC}`);
   }
 
   /** Held, already decided on this bar, or sold so recently that the test still counted it as held. */
@@ -117,11 +132,23 @@ export class PaperStore {
     ).n;
   }
 
-  add(t: Omit<Trade, "id" | "strikes" | "judgedBar" | "missedBars" | "closedAt">): Trade {
+  add(
+    t: Omit<
+      Trade,
+      | "id"
+      | "strikes"
+      | "judgedBar"
+      | "missedBars"
+      | "closedAt"
+      | "day1Pct"
+      | "day1At"
+      | "poolLeftPct"
+    >,
+  ): Trade {
     const { lastInsertRowid } = this.db
       .prepare(
-        `INSERT INTO trades (grp, mint, symbol, source, barT, loggedAt, price, ageDays, tokensRaw, roundTripPct, feeUsd, unsure, book, markPct, status, judgedBar)
-         VALUES (@grp, @mint, @symbol, @source, @barT, @loggedAt, @price, @ageDays, @tokensRaw, @roundTripPct, @feeUsd, @unsure, @book, @markPct, @status, @barT)`,
+        `INSERT INTO trades (grp, mint, symbol, source, barT, loggedAt, price, ageDays, tokensRaw, roundTripPct, feeUsd, unsure, book, markPct, status, judgedBar, poolUsd)
+         VALUES (@grp, @mint, @symbol, @source, @barT, @loggedAt, @price, @ageDays, @tokensRaw, @roundTripPct, @feeUsd, @unsure, @book, @markPct, @status, @barT, @poolUsd)`,
       )
       .run(t);
     return this.db.prepare("SELECT * FROM trades WHERE id = ?").get(lastInsertRowid) as Trade;
@@ -267,6 +294,7 @@ export class PaperTrader {
       book: book && status === "open" ? 1 : 0,
       markPct: mark,
       status,
+      poolUsd: r.liquidity,
     });
     this.log(`[paper] ${grp} ${status === "open" ? "buy" : status} ${r.mint} ${r.symbol}`);
     if (status === "open") this.onTrade(added, null);
@@ -282,8 +310,15 @@ export class PaperTrader {
    * back as, after the spread, price impact, token taxes and fees.
    *
    * Called again for the same bar, it asks only about trades whose quote was not answered.
+   *
+   * Beside the result it notes what a limit of one day would have given, from the same quotes, and how
+   * much of the pool (`pools`: liquidity by coin) is left. Neither decides anything.
    */
-  async judge(barEnd: number, rsi14: Map<string, number | null>): Promise<void> {
+  async judge(
+    barEnd: number,
+    rsi14: Map<string, number | null>,
+    pools: Map<string, number | null> = new Map(),
+  ): Promise<void> {
     const due = this.store.trades().filter((t) => t.status === "open" && t.judgedBar < barEnd);
     let unanswered = 0;
     for (const t of due) {
@@ -306,12 +341,18 @@ export class PaperTrader {
       // Without a route the last result stands, until it is called a rug.
       const markPct = why === "rug" ? -100 : strikes ? t.markPct : pnl(quote.out, t.feeUsd);
 
+      // While it has no route it could not be sold after a day either.
+      const dayOver = why !== null || (!strikes && now - t.loggedAt >= DAY_SEC);
+      const left = poolLeft(t.poolUsd, pools.get(t.mint) ?? null, strikes ? 0 : move);
+
       this.store.update(t.id, {
         judgedBar: barEnd,
         missedBars: t.missedBars + skipped,
         strikes,
         markPct,
         ...(why && { status: why, closedAt: now }),
+        ...(t.day1At === null && dayOver && { day1Pct: markPct, day1At: now }),
+        ...(left !== null && { poolLeftPct: Math.min(left, t.poolLeftPct ?? left) }),
       });
       if (why) {
         this.log(`[paper] ${t.grp} sell ${t.symbol} ${markPct.toFixed(1)}% (${why})`);
@@ -327,6 +368,17 @@ export class PaperTrader {
 function pnl(out: bigint, feeUsd: number): number {
   return ((Number(out) / 1_000_000 - feeUsd) / STAKE_USD - 1) * 100;
 }
+
+/**
+ * How much of a pool is left, in percent. Its dollar value falls with the square root of the price
+ * when nobody takes anything out, so that part is left out. Null when either value is unknown.
+ */
+function poolLeft(before: number | null, now: number | null, movePct: number): number | null {
+  if (!before || now === null) return null;
+  return (now / before / Math.sqrt(1 + movePct / 100)) * 100;
+}
+
+const DEAD_PCT = -90;
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
@@ -346,6 +398,9 @@ export function stats(trades: Trade[], grp: Group) {
     mean: mean(results),
     meanClosed: mean(closed.map((t) => t.markPct)),
     meanWithoutBest3: mean(results.slice(3)),
+    // The same trades, sold after a day at the latest.
+    meanDay1: mean(held.map((t) => t.day1Pct ?? t.markPct)),
+    dead: closed.filter((t) => t.markPct <= DEAD_PCT).length,
     notBought: mine.length - held.length,
     unwatched: held.filter((t) => t.missedBars > 0).length,
   };

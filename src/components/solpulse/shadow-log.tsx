@@ -253,6 +253,8 @@ export function PaperLog({ trades, tokensByMint, onOpen }: PaperLogProps) {
         ? [
             fill(copy.closedOnly, { pct: formatPct(s.meanClosed, 1) }),
             fill(copy.withoutBest, { pct: formatPct(s.meanWithoutBest3, 1) }),
+            s.open + s.closed ? fill(copy.day1, { pct: formatPct(s.meanDay1, 1) }) : "",
+            s.dead ? fill(copy.dead, { count: s.dead }) : "",
             s.notBought ? fill(copy.notBought, { count: s.notBought }) : "",
             s.unwatched ? fill(copy.unwatched, { count: s.unwatched }) : "",
             grp === "RULE" && live?.book.trades

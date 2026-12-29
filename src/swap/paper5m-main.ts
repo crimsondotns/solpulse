@@ -167,12 +167,14 @@ function coins(now: number): (Coin & { meme: boolean; worth: boolean })[] {
 let following = 0;
 let chartsDown = false;
 let readings: Reading[] = [];
+let pools = new Map<string, number | null>();
 const bars = new Map<string, Candle[]>();
 
 /** Reads the bar that has just ended, for the coins that may be bought and the ones held. */
 async function readBar(barEnd: number): Promise<void> {
   readListings();
   const all = coins(seconds());
+  pools = new Map(all.map((c) => [c.mint, c.liquidity]));
   const held = new Set(openTrades().map((t) => t.mint));
   const asked = all.filter((c) => c.worth || held.has(c.mint));
   const queue = [...asked];
@@ -359,7 +361,8 @@ for (;;) {
       await trader.enter(readings, barEnd);
     }
     // Between bars this only asks again for the sell quotes that were not answered.
-    await trader.judge(barAt, new Map(readings.map((r) => [r.mint, r.traded ? r.rsi14 : null])));
+    const rsi14 = new Map(readings.map((r) => [r.mint, r.traded ? r.rsi14 : null]));
+    await trader.judge(barAt, rsi14, pools);
     const fall = trader.guard(barAt);
     if (fall !== null) void alerts.braked(fall);
     if (ended) {

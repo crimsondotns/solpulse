@@ -317,6 +317,46 @@ describe("5m paper trader", () => {
     expect(later.store.trades()[0].status).toBe("time");
   });
 
+  it("notes what a limit of one day would have given, without selling", async () => {
+    let value = 99_000_000n;
+    const { store, trader, at } = setup(() => value);
+    const pools = (usd: number) => new Map([["a", usd]]);
+    await trader.enter([signal("a")], 300);
+    expect(store.trades()[0]).toMatchObject({ day1Pct: null, day1At: null, poolUsd: 200_000 });
+
+    value = 0n; // no route at the end of the day: it cannot be sold then either
+    at(DAY + 310);
+    await trader.judge(DAY + 300, ended(50), pools(200_000));
+    expect(store.trades()[0]).toMatchObject({ status: "open", day1At: null });
+    value = 89_100_000n; // 10% down
+    at(DAY + 610);
+    await trader.judge(DAY + 600, ended(50), pools(100_000));
+    expect(store.trades()[0]).toMatchObject({ status: "open", day1At: DAY + 610 });
+    expect(store.trades()[0].day1Pct).toBeCloseTo(-11);
+    // Half the dollars are gone, but a 10% lower price alone takes 5% of them.
+    expect(store.trades()[0].poolLeftPct).toBeCloseTo(52.7, 1);
+
+    value = 120_000_000n;
+    at(DAY + 910);
+    await trader.judge(DAY + 900, ended(75), pools(200_000));
+    expect(store.trades()[0]).toMatchObject({ status: "rsi", day1At: DAY + 610 });
+    expect(store.trades()[0].poolLeftPct).toBeCloseTo(52.7, 1); // the least there was
+    const all = stats(store.trades(), "RULE");
+    expect(all.mean).toBeCloseTo(19.9);
+    expect(all.meanDay1).toBeCloseTo(-11);
+  });
+
+  it("gives a trade sold within a day the same result under both limits", async () => {
+    let value = 99_000_000n;
+    const { store, trader } = setup(() => value);
+    await trader.enter([signal("a"), signal("b")], 300);
+    value = 5_000_000n;
+    await trader.judge(600, ended(50));
+    const [t] = store.trades();
+    expect(t).toMatchObject({ status: "stop", day1Pct: t.markPct, day1At: t.closedAt });
+    expect(stats(store.trades(), "RULE").dead).toBe(2);
+  });
+
   it("does not buy a coin back on the bar it was sold on or the next one", async () => {
     let value = 99_000_000n;
     const { store, trader, at } = setup(() => value);

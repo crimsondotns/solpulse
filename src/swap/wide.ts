@@ -76,6 +76,7 @@ export class WideScan {
   };
   private perChain = new Map<ChainId, { listed: number; read: number; buyable: number }>();
   private rsi14 = new Map<string, number | null>();
+  private pools = new Map<string, number | null>();
   private pausedUntil = 0;
 
   constructor(private readonly parts: Parts) {
@@ -107,6 +108,7 @@ export class WideScan {
     for (const [mint, source] of this.held)
       if (open.has(mint) && !listed.has(mint))
         jobs.push({ mint, symbol: "", source, ageDays: 0, liquidity: 0, meme: true, buys: false });
+    this.pools = new Map(rows.map((r) => [r.mint, r.liquidityUsd]));
     this.supply = new Map(rows.map((r) => [r.mint, r.marketCapUsd / r.priceUsd]));
 
     const checks: WideSnapshot["checks"] = {};
@@ -161,7 +163,7 @@ export class WideScan {
     this.rsi14 = rsi14;
     await trader.enter(buyable, barEnd, false);
     this.keepHeld(jobs);
-    await trader.judge(barEnd, rsi14);
+    await trader.judge(barEnd, rsi14, this.pools);
     await readAll(jobs.filter((job) => !urgent(job)));
     for (const chain of CHAIN_IDS)
       await trader.compare(buyable, barEnd, (mint) => splitCoin(mint).chain === chain);
@@ -178,7 +180,7 @@ export class WideScan {
 
   /** Between bars: asks again for the sell prices that were not answered. */
   async again(): Promise<void> {
-    if (this.last.barAt) await this.parts.trader.judge(this.last.barAt, this.rsi14);
+    if (this.last.barAt) await this.parts.trader.judge(this.last.barAt, this.rsi14, this.pools);
   }
 
   snapshot(): WideSnapshot {
